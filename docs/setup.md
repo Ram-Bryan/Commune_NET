@@ -107,7 +107,7 @@ docker exec -it <container_name> bash
 docker exec -it oracle bash
 
 su - oracle
-sqlplus akoho/Akoho123
+sqlplus commune/Commune123
 
 si startup fait erreur, EXIT sur un terminal normal:
 ps -ef | grep ora_ | grep EE | awk '{print $2}' | xargs -r kill -9
