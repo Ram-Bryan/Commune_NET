@@ -1,0 +1,7 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+publish/
+appsettings.Development.json
+appsettings.*.json

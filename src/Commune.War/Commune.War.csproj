@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
+    <ProjectReference Include="../ApjCore/ApjCore.csproj" />
+    <ProjectReference Include="../Commune.Ejb/Commune.Ejb.csproj" />
+  </ItemGroup>
+</Project>

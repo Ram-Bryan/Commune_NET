@@ -1,0 +1,2 @@
+-- Initial reference data for Commune.
+-- Add only project-specific seed data here.
