@@ -122,3 +122,8 @@ sqlplus / as sysdba
 ## Migration Cinema .NET
 
 Pour lancer la version Cinema hébergée par Kestrel, appliquez `dotnet/sql/data/ddl.sql`, `alea-data.sql`, `alea-remise.sql`, puis `dotnet-invoice-extension.sql` dans Oracle; configurez `CINEMA_ORACLE_CONNECTION_STRING`, exécutez `./dotnet/dotnet.sh deploy`, puis ouvrez `http://localhost:5180` dans votre navigateur. Les scripts SQL de la migration sont copiés sous `dotnet/sql/` et ne sont jamais exécutés par le script .NET.
+
+En tant que sydba faire:
+ALTER SYSTEM SET java_jit_enabled=false;
+
+pour faire des commandes de SIG

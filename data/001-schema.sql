@@ -1,2 +1,0 @@
--- Domain schema for Commune.
--- Add this project's tables here. APJ shared objects are maintained separately.
