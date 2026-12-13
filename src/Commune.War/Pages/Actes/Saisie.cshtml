@@ -1,210 +1,41 @@
 @page "/actes/saisie"
-@model Commune.War.Pages.Actes.SaisieModel
 @{
-    ViewData["Title"] = Model.EstModification ? "Modifier un acte" : "Nouvel acte";
+    var request = Request.Query.ToDictionary(
+        item => item.Key,
+        item => item.Value.ToString(),
+        StringComparer.OrdinalIgnoreCase);
+
+    commune.Acte mere = new commune.Acte();
+        commune.ActePersonne fille = new commune.ActePersonne();
+        ApjCore.Affichage.PageInsertMultiple pi = new ApjCore.Affichage.PageInsertMultiple(mere, fille, request, 6);
+    pi.setTitre("Saisie d'un acte");
+    pi.getFormu().getChamp("idtypeacte")?.setLibelle("Type d'acte");
+    pi.getFormu().getChamp("idcommune")?.setLibelle("Commune qui délivre");
+    pi.getFormu().getChamp("iddemandeur")?.setLibelle("Personne demandeuse");
+    pi.getFormu().getChamp("dateacte")?.setLibelle("Date de l'acte");
+    pi.getFormu().getChamp("dateevenement")?.setLibelle("Date de l'événement");
+    pi.getFormu().getChamp("montant")?.setLibelle("Montant (Ar)");
+    pi.getFormu().getChamp("designation")?.setLibelle("Désignation");
+    pi.getFormu().getChamp("idlogement")?.setLibelle("Logement");
+    pi.getFormu().getChamp("dateexpiration")?.setLibelle("Date d'expiration");
+    pi.getFormu().getChamp("idacteprecedent")?.setLibelle("Acte précédent (renouvellement)");
+        pi.getFormufle().getChamp("idpersonne_0")?.setLibelle("Personne concernée");
+        pi.getFormufle().setColOrdre(new[] { "idpersonne" });
+
+    pi.preparerDataFormu();
+    pi.getFormu().makeHtmlInsertTabIndex();
 }
-<section class="carte">
-    <header class="carte__entete">
-        <h2>@ViewData["Title"]</h2>
-        @if (Model.EstModification)
-        {
-            <span class="carte__sous-titre">@Model.Id — acte à l'état créé</span>
-        }
-    </header>
-    @if (!string.IsNullOrWhiteSpace(Model.Erreur))
-    {
-        <div class="alerte alerte--erreur">@Model.Erreur</div>
-    }
-    <form method="post" class="formulaire" id="formulaire-acte">
-        <input type="hidden" asp-for="Id" />
-
-        <fieldset class="fieldset">
-            <legend>Acte</legend>
-            <div class="grille-champs">
-                <div class="champ">
-                    <label asp-for="Idtypeacte">Type d'acte</label>
-                    <select asp-for="Idtypeacte" id="idtypeacte" required data-prix-cible="#montant">
-                        <option value="">— Choisir —</option>
-                        @foreach (var type in Model.Types)
-                        {
-                            <option value="@type.id"
-                                    data-prix="@type.prix.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                                    data-duree="@(type.dureevalabilitemo?.ToString() ?? "")"
-                                    selected="@(type.id == Model.Idtypeacte ? "selected" : null)">@type.nom</option>
-                        }
-                    </select>
-                </div>
-                <div class="champ">
-                    <label asp-for="Idcommune">Commune qui délivre</label>
-                    <select asp-for="Idcommune" required>
-                        <option value="">— Choisir —</option>
-                        @foreach (var commune in Model.Communes)
-                        {
-                            <option value="@commune.id" selected="@(commune.id == Model.Idcommune ? "selected" : null)">@commune.nom</option>
-                        }
-                    </select>
-                </div>
-            </div>
-            <div class="grille-champs">
-                <div class="champ">
-                    <label asp-for="Dateacte">Date de l'acte</label>
-                    <input asp-for="Dateacte" type="date" />
-                </div>
-                <div class="champ" data-types="DECES MARIAGE DIVORCE DEMENAGEMENT">
-                    <label asp-for="Dateevenement">Date de l'événement</label>
-                    <input asp-for="Dateevenement" type="date" />
-                    <small>Obligatoire pour un décès. À défaut, la date de l'acte s'applique.</small>
-                </div>
-            </div>
-            <div class="grille-champs">
-                <div class="champ">
-                    <label asp-for="Montant">Montant (Ar)</label>
-                    <input asp-for="Montant" id="montant" type="number" min="0" step="100" />
-                    <small>Prix figé du type, modifiable avant le visa. 0 = gratuit.</small>
-                </div>
-                <div class="champ" data-types="NAISSANCE DEMENAGEMENT">
-                    <label asp-for="Idlogement">Logement</label>
-                    <select asp-for="Idlogement">
-                        <option value="">— Aucun —</option>
-                        @foreach (var logement in Model.Logements)
-                        {
-                            <option value="@logement.id" selected="@(logement.id == Model.Idlogement ? "selected" : null)">@logement.communelib / @logement.fokontanylib / @logement.nom</option>
-                        }
-                    </select>
-                    <small data-types="NAISSANCE">Facultatif : à défaut, le logement de la mère puis du père est utilisé.</small>
-                    <small data-types="DEMENAGEMENT">Obligatoire : logement de destination.</small>
-                </div>
-            </div>
-        </fieldset>
-
-        <fieldset class="fieldset">
-            <legend>Demandeur</legend>
-            <div class="champ">
-                <label asp-for="Iddemandeur">Personne demandeuse</label>
-                <select asp-for="Iddemandeur">
-                    <option value="">— Choisir —</option>
-                    @foreach (var personne in Model.Personnes)
-                    {
-                        <option value="@personne.id" selected="@(personne.id == Model.Iddemandeur ? "selected" : null)">@personne.nomcomplet</option>
-                    }
-                </select>
-            </div>
-            @if (!Model.EstModification)
-            {
-                <details class="repli">
-                    <summary>Créer rapidement un demandeur</summary>
-                    <p class="aide">Remplissez le nom pour créer la personne dans la même transaction que l'acte.</p>
-                    <div class="grille-champs">
-                        <div class="champ">
-                            <label asp-for="NouveauNom">Nom</label>
-                            <input asp-for="NouveauNom" />
-                        </div>
-                        <div class="champ">
-                            <label asp-for="NouveauPrenom">Prénom</label>
-                            <input asp-for="NouveauPrenom" />
-                        </div>
-                    </div>
-                    <div class="grille-champs">
-                        <div class="champ">
-                            <label asp-for="NouveauSexe">Sexe</label>
-                            <select asp-for="NouveauSexe">
-                                <option value="">— Choisir —</option>
-                                @foreach (var sexe in Model.Sexes)
-                                {
-                                    <option value="@sexe.id">@sexe.libelle</option>
-                                }
-                            </select>
-                        </div>
-                        <div class="champ">
-                            <label asp-for="NouvelleNaissance">Date de naissance</label>
-                            <input asp-for="NouvelleNaissance" type="date" />
-                        </div>
-                    </div>
-                </details>
-            }
-        </fieldset>
-
-        <fieldset class="fieldset" data-types="CERTIFICATION LEGALISATION">
-            <legend>Document</legend>
-            <div class="champ">
-                <label asp-for="Designation">Désignation</label>
-                <input asp-for="Designation" placeholder="Document présenté" />
-            </div>
-            <div class="grille-champs">
-                <div class="champ" data-types="CERTIFICATION">
-                    <label class="case">
-                        <input asp-for="OriginalPresente" type="checkbox" value="1" checked="@(Model.OriginalPresente == 1 ? "checked" : null)" />
-                        <span>Original présenté</span>
-                    </label>
-                </div>
-                <div class="champ" data-types="CERTIFICATION">
-                    <label class="case">
-                        <input asp-for="CopiePresentee" type="checkbox" value="1" checked="@(Model.CopiePresentee == 1 ? "checked" : null)" />
-                        <span>Copie présentée</span>
-                    </label>
-                </div>
-                <div class="champ" data-types="LEGALISATION">
-                    <label class="case">
-                        <input asp-for="SignatairePresent" type="checkbox" value="1" checked="@(Model.SignatairePresent == 1 ? "checked" : null)" />
-                        <span>Signataire présent</span>
-                    </label>
-                </div>
-            </div>
-        </fieldset>
-
-        <fieldset class="fieldset" data-types="CIN">
-            <legend>Carte d'identité</legend>
-            <div class="grille-champs">
-                <div class="champ">
-                    <label asp-for="Dateexpiration">Date d'expiration</label>
-                    <input asp-for="Dateexpiration" type="date" />
-                    <small>Calculée automatiquement à partir de la durée de validité du type.</small>
-                </div>
-                <div class="champ">
-                    <label asp-for="Idacteprecedent">Acte précédent (renouvellement)</label>
-                    <input asp-for="Idacteprecedent" placeholder="Auto : dernier CIN visé" />
-                </div>
-            </div>
-        </fieldset>
-
-        <fieldset class="fieldset">
-            <legend>Personnes concernées</legend>
-            <p class="aide" id="aide-personnes">Sélectionnez une ou plusieurs personnes selon le type d'acte.</p>
-            <div class="tableau-defilant">
-                <table class="tableau tableau--selection">
-                    <thead><tr><th></th><th>Personne</th><th>Résidence actuelle</th><th></th></tr></thead>
-                    <tbody>
-                    @foreach (var personne in Model.Personnes)
-                    {
-                        <tr>
-                            <td>
-                                <input type="checkbox" name="PersonneIds" value="@personne.id"
-                                       checked="@(Model.PersonneIds.Contains(personne.id) ? "checked" : null)"
-                                       data-personne="@personne.id" />
-                            </td>
-                            <td>@personne.nomcomplet</td>
-                            <td>@(personne.logementlib == null ? "—" : $"{personne.logementlib} ({personne.fokontanylib})")</td>
-                            <td>
-                                @if (Model.Proches.TryGetValue(personne.id, out string proches) && !string.IsNullOrWhiteSpace(proches))
-                                {
-                                    <a href="#" class="lien-famille" data-cibles="@proches">+ famille du logement</a>
-                                }
-                            </td>
-                        </tr>
-                    }
-                    </tbody>
-                </table>
-            </div>
-            <small>Pour un déménagement, le groupe doit être relié par un mariage ouvert ou un lien de filiation.</small>
-        </fieldset>
-
-        <div class="formulaire__actions">
-            <button class="bouton bouton--principal" type="submit">Enregistrer</button>
-            <a class="bouton bouton--discret" href="@(Model.EstModification ? $"/actes/fiche?id={Model.Id}" : "/actes")">Annuler</a>
-        </div>
-    </form>
-</section>
-
-@section Scripts {
-    <script>window.acteSaisie();</script>
-}
+<section class="page-heading"><div><h1>@pi.getTitre()</h1></div></section>
+<form class="form-shell" method="post" action="/apresMultiple.cshtml">
+    <input name="acte" type="hidden" value="insert" />
+    <input name="bute" type="hidden" value="/actes" />
+    <input name="classe" type="hidden" value="commune.Acte" />
+    <input name="classefille" type="hidden" value="commune.ActePersonne" />
+    <input name="nomtable" type="hidden" value="acte" />
+    <input name="nombreLigne" type="hidden" value="10" />
+    <input name="colonneMere" type="hidden" value="idacte" />
+    @Html.Raw(pi.getFormu().getHtmlInsert())
+        <h2>Personnes concernées</h2>
+        @Html.Raw(pi.getFormufle().getHtmlTableauInsert())
+    <div class="form-actions"><button class="bouton bouton--principal" type="submit">Enregistrer</button></div>
+</form>

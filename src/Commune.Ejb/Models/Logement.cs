@@ -35,4 +35,16 @@ public sealed class Logement : ClassMAPTable
     public void setLongitude(double? value) => longitude = value;
     public double? getLatitude() => latitude;
     public void setLatitude(double? value) => latitude = value;
+
+    public static List<LogementLib> Liste(DbConnection connection, string idFokontany = null)
+    {
+        string sql = "SELECT id, idfokontany, nom, longitude, latitude, fokontanylib, idcommune, communelib FROM logement_lib";
+        object[] parameters = Array.Empty<object>();
+        if (!string.IsNullOrWhiteSpace(idFokontany))
+        {
+            sql += " WHERE idfokontany = ?";
+            parameters = new object[] { idFokontany };
+        }
+        return Data.Db.Query<LogementLib>(connection, sql + " ORDER BY communelib, fokontanylib, nom", parameters);
+    }
 }

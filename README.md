@@ -16,9 +16,8 @@ La spécification complète se trouve dans [`docs/projet.md`](docs/projet.md).
 ## Structure
 
 - `src/ApjCore/` : framework APJ (entités, historique, utilitaires).
-- `src/Commune.Ejb/` : entités métier (`Models/`), accès données (`Data/`) et
-  services (`Services/` : `GeoService`, `ReferenceService`, `PersonneService`,
-  `ActeService`, `DashboardService`).
+- `src/Commune.Ejb/` : entités métier et règles APJ dans `Models/`, accès base
+  partagé dans `Data/`, utilisateurs et contrôles APJ dans `User/`.
 - `src/Commune.War/` : application web Razor Pages (`Pages/`, `wwwroot/`).
 - `data/init.sql` : création de l'utilisateur Oracle et de ses droits.
 - `data/apj.sql` : schéma partagé du framework APJ.
@@ -91,6 +90,6 @@ par `data/apj.sql` :
   carte, historique des actes et demandes, historique des logements, famille).
 - Actes : neuf types payants, création puis visa transactionnel (les effets sur
   les données ne s'appliquent qu'au visa), fiche et suppression tant que l'acte
-  n'est pas visé.
+  n'est pas visé. Les règles sont portées par les overrides APJ de `Acte`.
 - Carte : communes et fokontany avec surlignage au survol et au clic, tuiles
   OpenStreetMap chargées en ligne avec attribution.

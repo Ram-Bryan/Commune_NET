@@ -1,73 +1,48 @@
 @page "/personnes"
-@model Commune.War.Pages.Personnes.IndexModel
 @{
     ViewData["Title"] = "Personnes";
-}
-<section class="carte">
-    <header class="carte__entete">
-        <h2>Personnes</h2>
-        <span class="carte__sous-titre">@Model.Lignes.Count résultat(s)</span>
-    </header>
-    <form method="get" class="filtres">
-        <div class="champ">
-            <label for="recherche">Recherche</label>
-            <input id="recherche" name="recherche" value="@Model.Recherche" placeholder="Nom ou prénom" />
-        </div>
-        <div class="champ">
-            <label for="idcommune">Commune</label>
-            <select id="idcommune" name="idcommune">
-                <option value="">Toutes</option>
-                @foreach (var commune in Model.Communes)
-                {
-                    <option value="@commune.id" selected="@(commune.id == Model.IdCommune ? "selected" : null)">@commune.nom</option>
-                }
-            </select>
-        </div>
-        <div class="champ">
-            <label for="idfokontany">Fokontany</label>
-            <select id="idfokontany" name="idfokontany">
-                <option value="">Tous</option>
-                @foreach (var fokontany in Model.Fokontanys)
-                {
-                    <option value="@fokontany.id" selected="@(fokontany.id == Model.IdFokontany ? "selected" : null)">@fokontany.communelib / @fokontany.nom</option>
-                }
-            </select>
-        </div>
-        <div class="champ">
-            <label for="statut">Statut</label>
-            <select id="statut" name="statut">
-                <option value="">Tous</option>
-                <option value="vivant" selected="@(Model.Statut == "vivant" ? "selected" : null)">Vivant</option>
-                <option value="decede" selected="@(Model.Statut == "decede" ? "selected" : null)">Décédé</option>
-            </select>
-        </div>
-        <button class="bouton bouton--principal" type="submit">Filtrer</button>
-        <a class="bouton bouton--discret" href="/personnes">Réinitialiser</a>
-    </form>
 
-    @if (Model.Lignes.Count == 0)
-    {
-        <p class="vide">Aucune personne ne correspond aux critères.</p>
-    }
-    else
-    {
-        <table class="tableau tableau--cliquable">
-            <thead>
-                <tr><th>Nom</th><th>Sexe</th><th>Naissance</th><th>Statut</th><th>Résidence actuelle</th><th></th></tr>
-            </thead>
-            <tbody>
-            @foreach (var personne in Model.Lignes)
-            {
-                <tr onclick="window.location='/personnes/fiche?id=@personne.id'">
-                    <td><a href="/personnes/fiche?id=@personne.id">@personne.nomcomplet</a></td>
-                    <td>@personne.sexelib</td>
-                    <td>@personne.datenaissance?.ToString("dd/MM/yyyy")</td>
-                    <td><span class="etiquette @(personne.datedeces.HasValue ? "etiquette--sombre" : "etiquette--vert")">@personne.statutlib</span></td>
-                    <td>@(personne.logementlib == null ? "—" : $"{personne.logementlib} ({personne.fokontanylib})")</td>
-                    <td class="actions"><a class="bouton bouton--discret" href="/personnes/saisie?id=@personne.id">Modifier</a></td>
-                </tr>
-            }
-            </tbody>
-        </table>
-    }
+    var request = Request.Query.ToDictionary(
+        item => item.Key,
+        item => item.Value.ToString(),
+        StringComparer.OrdinalIgnoreCase);
+
+    commune.Personne o = new commune.Personne();
+    string[] listeCrt = new[] { "id", "nom", "prenom", "idsexe" };
+    string[] listeInt = Array.Empty<string>();
+    string[] libEntete = new[] { "Id", "Nom", "Prénom", "Sexe", "Naissance", "Statut", "Résidence" };
+
+    ApjCore.Affichage.PageRecherche pr = new ApjCore.Affichage.PageRecherche(o, request, listeCrt, listeInt, 4, libEntete, libEntete.Length);
+    pr.setTitre("Liste des personnes");
+    pr.setLien(string.Empty);
+    pr.setApres("/personnes");
+
+    pr.getFormu().getChamp("id")?.setLibelle("Id");
+    pr.getFormu().getChamp("nom")?.setLibelle("Nom");
+
+    pr.creerObjetPage(libEntete, null);
+
+    pr.getFormu().setAnotherButton(
+        "<a class='button button-primary' href='/personnes/saisie'>Saisie</a>");
+
+    string[] lienTableau = new[] { "/personnes/fiche" };
+    string[] colonneLien = new[] { "id" };
+    string[] attributLien = new[] { "id" };
+    pr.getTableau().setLien(lienTableau);
+    pr.getTableau().setColonneLien(colonneLien);
+    pr.getTableau().setAttLien(attributLien);
+
+    pr.getTableau().setLibelleAffiche(new[] { "Id", "Nom", "Prénom", "Sexe", "Naissance", "Statut", "Résidence" });
+}
+<section class="page-heading">
+    <div><p class="eyebrow">Commune / Personnes</p><h1>@pr.getTitre()</h1></div>
 </section>
+<form class="search-bar" method="get" action="/personnes">
+    @Html.Raw(pr.getFormu().getHtmlEnsemble())
+</form>
+@if (pr.getTableauRecap() != null)
+{
+    @Html.Raw(pr.getTableauRecap().getHtml())
+}
+@Html.Raw(pr.getTableau().getHtml())
+@Html.Raw(pr.getBasPage())

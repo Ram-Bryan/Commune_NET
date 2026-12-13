@@ -1,45 +1,22 @@
 @page "/communes/saisie"
-@model Commune.War.Pages.Communes.SaisieModel
 @{
-    ViewData["Title"] = Model.EstModification ? "Modifier une commune" : "Nouvelle commune";
-}
-<div class="grille-deux grille-deux--formulaire">
-    <section class="carte">
-        <header class="carte__entete"><h2>@ViewData["Title"]</h2></header>
-        @if (!string.IsNullOrWhiteSpace(Model.Erreur))
-        {
-            <div class="alerte alerte--erreur">@Model.Erreur</div>
-        }
-        <form method="post" class="formulaire">
-            <input type="hidden" asp-for="Id" />
-            <div class="champ">
-                <label asp-for="Nom">Nom de la commune</label>
-                <input asp-for="Nom" required />
-            </div>
-            <div class="champ">
-                <label asp-for="GeoJson">Géométrie GeoJSON (Polygon ou MultiPolygon)</label>
-                <textarea asp-for="GeoJson" rows="8" class="mono" placeholder='{"type":"Polygon","coordinates":[[[47.5,-18.95],[47.55,-18.95],[47.55,-18.90],[47.5,-18.90],[47.5,-18.95]]]}'></textarea>
-                <small>Facultatif. Coordonnées [longitude, latitude], anneau fermé.</small>
-            </div>
-            <div class="formulaire__actions">
-                <button class="bouton bouton--principal" type="submit">Enregistrer</button>
-                <a class="bouton bouton--discret" href="@(Model.EstModification ? $"/communes/fiche?id={Model.Id}" : "/communes")">Annuler</a>
-            </div>
-        </form>
-    </section>
-    <section class="carte">
-        <header class="carte__entete"><h2>Aperçu</h2></header>
-        <div id="apercu-carte" class="carte-carte"></div>
-        <p class="aide">L'aperçu se met à jour lorsque vous quittez le champ GeoJSON.</p>
-    </section>
-</div>
+    var request = Request.Query.ToDictionary(
+        item => item.Key,
+        item => item.Value.ToString(),
+        StringComparer.OrdinalIgnoreCase);
 
-@section Styles {
-    <link rel="stylesheet" href="~/js/lib/leaflet/leaflet.css" />
+    commune.Commune o = new commune.Commune();
+    ApjCore.Affichage.PageInsert pi = new ApjCore.Affichage.PageInsert(o, request);
+    pi.setTitre("Saisie d'une commune");
+    pi.getFormu().getChamp("nom")?.setLibelle("Nom");
+    pi.getFormu().getChamp("geojson")?.setLibelle("Géométrie GeoJSON");
+
+    pi.preparerDataFormu();
+    pi.getFormu().makeHtmlInsertTabIndex();
 }
-@section Scripts {
-    <script src="~/js/lib/leaflet/leaflet.js"></script>
-    <script>
-        window.communePreview('#apercu-carte', '#GeoJson');
-    </script>
-}
+<section class="page-heading"><div><h1>@pi.getTitre()</h1></div></section>
+<form class="form-shell" method="post" action="/apresTarif.cshtml">
+    <input type="hidden" name="acte" value="insert" /><input type="hidden" name="classe" value="commune.Commune" />
+    <input type="hidden" name="bute" value="/communes" />
+    @Html.Raw(pi.getFormu().getHtmlInsert())
+</form>

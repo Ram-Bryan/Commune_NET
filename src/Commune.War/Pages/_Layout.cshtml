@@ -1,117 +1,130 @@
+@using System.Data.Common
+@using System.Linq
 @using System.Security.Claims
+@using Microsoft.AspNetCore.Html
+@using Microsoft.AspNetCore.Mvc.Rendering
+@using commune
+@using ApjCore.Bean
+@using ApjCore.Utilitaire
 @{
-    bool estConnecte = User?.Identity?.IsAuthenticated == true;
-    string nomUtilisateur = User?.FindFirst("nomuser")?.Value;
-    if (string.IsNullOrWhiteSpace(nomUtilisateur)) nomUtilisateur = User?.Identity?.Name;
-    string roleUtilisateur = User?.FindFirst("idrole")?.Value;
-    string titre = ViewData["Title"] as string ?? "Commune";
-    string chemin = Context.Request.Path.Value ?? "/";
-    Func<string, string> Actif = prefixe => chemin.Equals(prefixe, StringComparison.OrdinalIgnoreCase)
-        || (prefixe != "/" && chemin.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase)) ? "actif" : "";
+    bool publicPage = string.Equals(Context.Request.Path.Value, "/login", StringComparison.OrdinalIgnoreCase);
+    List<MenuDynamique> menuEntries = new();
+    string currentMenu = Context.Request.Query["currentMenu"].ToString();
+    if (!publicPage)
+    {
+        try
+        {
+            using DbConnection menuConnection = new UtilDB().GetConn();
+            if (menuConnection != null)
+            {
+                menuEntries = MenuDynamique.getElementMenu(
+                    menuConnection,
+                    User.FindFirst(ClaimTypes.NameIdentifier)?.Value,
+                    User.FindFirst("idrole")?.Value,
+                    User.FindFirst("adruser")?.Value)?.ToList() ?? new List<MenuDynamique>();
+            }
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine("Unable to load Commune menu: " + exception.Message);
+        }
+    }
+    MenuDynamique[] rootMenus = menuEntries.Where(item => item.niveau == 1 && item.id_pere == null)
+        .OrderBy(item => item.rang).ToArray();
 }
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>@titre — Commune</title>
-    <link rel="stylesheet" href="~/css/site.css" />
+    <title>@ViewData["Title"] - Commune</title>
+    <link rel="stylesheet" href="/css/site.css" />
     @await RenderSectionAsync("Styles", required: false)
 </head>
-<body class="@(estConnecte ? "app" : "app app--public")">
-@if (estConnecte)
-{
-    <aside class="sidebar">
-        <a class="marque" href="/">
-            <span class="marque__sceau">C</span>
-            <span>
-                <strong>Commune</strong>
-                <small>État civil &amp; résidents</small>
-            </span>
-        </a>
-        <nav class="navigation" aria-label="Navigation principale">
-            <p class="navigation__titre">Pilotage</p>
-            <a class="navigation__lien @Actif("/")" href="/">Tableau de bord</a>
-            <a class="navigation__lien @Actif("/carte")" href="/carte">Carte</a>
-
-            <p class="navigation__titre">Population</p>
-            <a class="navigation__lien @Actif("/personnes")" href="/personnes">Personnes</a>
-            <a class="navigation__lien @Actif("/actes")" href="/actes">Actes</a>
-            <a class="navigation__lien" href="/actes/saisie">Saisir un acte</a>
-
-            <p class="navigation__titre">Géographie</p>
-            <a class="navigation__lien @Actif("/communes")" href="/communes">Communes</a>
-            <a class="navigation__lien @Actif("/fokontany")" href="/fokontany">Fokontany</a>
-            <a class="navigation__lien @Actif("/logements")" href="/logements">Logements</a>
-        </nav>
-        <div class="sidebar__pied">
-            <span class="utilisateur">
-                <span class="utilisateur__initiales">@(((nomUtilisateur ?? "?") + " ").Substring(0, 1).ToUpperInvariant())</span>
-                <span>
-                    <strong>@nomUtilisateur</strong>
-                    <small>@roleUtilisateur</small>
-                </span>
-            </span>
-            <a class="deconnexion" href="/logout">Déconnexion</a>
-        </div>
-    </aside>
+<body class="@(publicPage ? "app--public" : "app")">
+    @if (!publicPage)
+    {
+        <aside class="sidebar" aria-label="Menu principal">
+            <a class="marque" href="/">
+                <span class="marque__sceau">C</span>
+                <span><strong>Commune</strong><small>État civil</small></span>
+            </a>
+            <nav class="navigation" aria-label="Navigation">
+                @foreach (MenuDynamique root in rootMenus)
+                {
+                    <h2 class="navigation__titre">@root.libelle</h2>
+                    @RenderMenuChildren(menuEntries, root, currentMenu)
+                }
+            </nav>
+            <div class="sidebar__pied">
+                <div class="utilisateur">
+                    <span class="utilisateur__initiales">@(User.Identity?.Name?.FirstOrDefault().ToString().ToUpperInvariant() ?? "C")</span>
+                    <span><strong>@(User.Identity?.Name ?? "Agent")</strong><small>Session active</small></span>
+                </div>
+                <form method="post" action="/logout">
+                    <button class="deconnexion" type="submit">Se déconnecter</button>
+                </form>
+            </div>
+        </aside>
+    }
     <div class="contenu">
-        <header class="barre">
-            <div>
-                <p class="barre__fil">Commune / @titre</p>
-                <h1>@titre</h1>
-            </div>
-            <div class="barre__actions">
-                @if (chemin.StartsWith("/personnes", StringComparison.OrdinalIgnoreCase))
-                {
-                    <a class="bouton bouton--principal" href="/personnes/saisie">Nouvelle personne</a>
-                }
-                else if (chemin.StartsWith("/actes", StringComparison.OrdinalIgnoreCase))
-                {
-                    <a class="bouton bouton--principal" href="/actes/saisie">Nouvel acte</a>
-                }
-                else if (chemin.StartsWith("/communes", StringComparison.OrdinalIgnoreCase))
-                {
-                    <a class="bouton bouton--principal" href="/communes/saisie">Nouvelle commune</a>
-                }
-                else if (chemin.StartsWith("/fokontany", StringComparison.OrdinalIgnoreCase))
-                {
-                    <a class="bouton bouton--principal" href="/fokontany/saisie">Nouveau fokontany</a>
-                }
-                else if (chemin.StartsWith("/logements", StringComparison.OrdinalIgnoreCase))
-                {
-                    <a class="bouton bouton--principal" href="/logements/saisie">Nouveau logement</a>
-                }
-            </div>
-        </header>
-        <main class="page">
-            @if (TempData["Message"] is string message && !string.IsNullOrWhiteSpace(message))
-            {
-                <div class="alerte alerte--succes">@message</div>
-            }
-            @if (TempData["Erreur"] is string erreur && !string.IsNullOrWhiteSpace(erreur))
-            {
-                <div class="alerte alerte--erreur">@erreur</div>
-            }
-            @if (TempData["Avertissement"] is string avertissement && !string.IsNullOrWhiteSpace(avertissement))
-            {
-                <div class="alerte alerte--avertissement">@avertissement</div>
-            }
-            @RenderBody()
-        </main>
-    </div>
-}
-else
-{
-    <main class="public">
-        @if (TempData["Erreur"] is string erreur && !string.IsNullOrWhiteSpace(erreur))
+        @if (!publicPage)
         {
-            <div class="alerte alerte--erreur">@erreur</div>
+            <header class="barre">
+                <div><p class="barre__fil">Back-office communal</p><h1>@(ViewData["Title"] ?? "Commune")</h1></div>
+                <div class="barre__actions"><span class="barre__utilisateur">@User.Identity?.Name</span></div>
+            </header>
         }
-        @RenderBody()
-    </main>
-}
-<script src="~/js/site.js"></script>
-@await RenderSectionAsync("Scripts", required: false)
+        <main class="@(publicPage ? "public" : "page")">@RenderBody()</main>
+        @if (!publicPage)
+        {
+            <footer class="app-footer"><span>Commune</span><span>Oracle · APJ</span></footer>
+        }
+    </div>
+    <script src="/js/site.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
+
+@functions {
+    private static IHtmlContent RenderMenuChildren(IReadOnlyCollection<MenuDynamique> entries, MenuDynamique parent, string currentMenu)
+    {
+        MenuDynamique[] children = entries.Where(item => item.id_pere == parent.id)
+            .OrderBy(item => item.rang).ToArray();
+        TagBuilder list = new("ul");
+        list.AddCssClass("menu-tree");
+        foreach (MenuDynamique item in children)
+        {
+            TagBuilder listItem = new("li");
+            MenuDynamique[] descendants = entries.Where(child => child.id_pere == item.id).ToArray();
+            if (!string.IsNullOrWhiteSpace(item.href))
+            {
+                string separator = item.href.Contains('?') ? "&" : "?";
+                string href = item.href + separator + "currentMenu=" + Uri.EscapeDataString(item.id ?? string.Empty);
+                TagBuilder link = new("a");
+                link.AddCssClass("navigation__lien");
+                link.Attributes["href"] = href;
+                link.InnerHtml.Append(item.libelle ?? string.Empty);
+                if (string.Equals(item.id, currentMenu, StringComparison.OrdinalIgnoreCase))
+                {
+                    link.AddCssClass("active");
+                    link.Attributes["aria-current"] = "page";
+                }
+                listItem.InnerHtml.AppendHtml(link);
+            }
+            else
+            {
+                TagBuilder label = new("span");
+                label.AddCssClass("menu-section-label");
+                label.InnerHtml.Append(item.libelle ?? string.Empty);
+                listItem.InnerHtml.AppendHtml(label);
+            }
+            if (descendants.Length > 0)
+            {
+                listItem.InnerHtml.AppendHtml(RenderMenuChildren(entries, item, currentMenu));
+            }
+            list.InnerHtml.AppendHtml(listItem);
+        }
+        return list;
+    }
+}

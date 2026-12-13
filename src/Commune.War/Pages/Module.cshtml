@@ -1,0 +1,37 @@
+@page "/module.jsp"
+@using Microsoft.AspNetCore.Mvc.Infrastructure
+@using Microsoft.AspNetCore.Mvc.RazorPages
+@{
+    string target = Request.Query["but"].ToString();
+    string key = NormalizeTarget(target);
+    IActionDescriptorCollectionProvider provider = HttpContext.RequestServices
+        .GetRequiredService<IActionDescriptorCollectionProvider>();
+    PageActionDescriptor page = provider.ActionDescriptors.Items
+        .OfType<PageActionDescriptor>()
+        .FirstOrDefault(candidate =>
+            NormalizeTarget(candidate.RelativePath) == key
+            || NormalizeTarget(candidate.ViewEnginePath) == key
+            || NormalizeTarget(candidate.AttributeRouteInfo?.Template) == key);
+
+    if (page != null)
+    {
+        Dictionary<string, string> values = Request.Query
+            .Where(item => !string.Equals(item.Key, "but", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+        string route = Url.Page(page.ViewEnginePath, values: values);
+        if (!string.IsNullOrWhiteSpace(route))
+        {
+            Response.Redirect(route);
+            return;
+        }
+    }
+    Response.StatusCode = StatusCodes.Status404NotFound;
+}
+<section class="page-heading"><div><p class="eyebrow">Navigation</p><h1>Page introuvable</h1><p class="muted">Aucune page Commune ne correspond à « @target ».</p></div></section>
+@functions {
+    private static string NormalizeTarget(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        return value.Split('?', 2)[0].Replace('\\', '/').Trim('/').ToLowerInvariant();
+    }
+}

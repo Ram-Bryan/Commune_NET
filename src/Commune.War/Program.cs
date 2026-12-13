@@ -1,78 +1,111 @@
-using System.Data.Common;
-using System.Security.Claims;
-using ApjCore.Utilitaire;
-using commune.Services;
+using System.Net;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authorization;
+using ApjCore.Utilitaire;
+using commune;
+using Microsoft.AspNetCore.Mvc;
 using Oracle.ManagedDataAccess.Client;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorPages(options =>
 {
-    options.Conventions.AllowAnonymousToPage("/Login");
+    options.Conventions.AuthorizeFolder("/");
+    options.Conventions.AllowAnonymousToPage("/Auth/Login");
+    // Parité Java : les JSP n'utilisent pas de jeton CSRF et les formulaires sont
+    // générés par le framework (PageInsert / PageInsertMultiple), sans champ caché.
+    // Sans cela, tout POST vers module.jsp?but=apresTarif.jsp répond 400 (Bad Request).
+    options.Conventions.ConfigureFilter(new IgnoreAntiforgeryTokenAttribute());
 });
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
         options.LoginPath = "/login";
-        options.AccessDeniedPath = "/login";
+        options.Cookie.Name = "Commune.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
     });
-builder.Services.AddAuthorization(options =>
-{
-    options.FallbackPolicy = new AuthorizationPolicyBuilder()
-        .RequireAuthenticatedUser()
-        .Build();
-});
+builder.Services.AddAuthorization();
 
 string oracleConnection = Environment.GetEnvironmentVariable("APJ_ORACLE_CONNECTION_STRING")
     ?? builder.Configuration.GetConnectionString("Oracle")
     ?? string.Empty;
-if (string.IsNullOrWhiteSpace(oracleConnection))
+if (string.IsNullOrWhiteSpace(oracleConnection)
+    || oracleConnection.Contains("CHANGE_ME", StringComparison.OrdinalIgnoreCase))
 {
     throw new InvalidOperationException(
-        "Oracle is not configured. Set APJ_ORACLE_CONNECTION_STRING or ConnectionStrings:Oracle.");
+        "Oracle non configuré. Définissez APJ_ORACLE_CONNECTION_STRING ou ConnectionStrings:Oracle.");
 }
-
 UtilDB.ConnectionFactory = () => new OracleConnection(oracleConnection);
 
 var app = builder.Build();
 
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        context.Response.ContentType = "text/plain; charset=utf-8";
+        await context.Response.WriteAsync("Erreur interne de l'application Commune.");
+    }));
+}
 app.UseStaticFiles();
+
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
-
 app.MapRazorPages();
 
-app.MapGet("/logout", async (HttpContext context) =>
+app.MapPost("/logout", async (HttpContext context) =>
 {
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     return Results.Redirect("/login");
-});
+}).RequireAuthorization();
+
+app.MapGet("/autocomplete", (HttpRequest request) =>
+{
+    string libelle = request.Query["libelle"].ToString();
+    string nomTable = request.Query["nomTable"].ToString();
+    string classe = request.Query["classe"].ToString();
+    string colFiltre = request.Query["colFiltre"].ToString();
+    string valeur = request.Query["valeur"].ToString();
+    string affiche = request.Query["affiche"].ToString();
+    string champRetour = request.Query["champRetour"].ToString();
+    string aWhere = request.Query["ac_Where"].ToString();
+    bool useMotcle = bool.TryParse(request.Query["useMotcle"].ToString(), out bool motcle) && motcle;
+    bool isPrecis = bool.TryParse(request.Query["isPrecis"].ToString(), out bool precis) && precis;
+    bool isPropre = bool.TryParse(request.Query["isPropre"].ToString(), out bool propre) && propre;
+
+    string json = isPropre
+        ? web.servlet.AutoComplete.getContenuPropre(libelle, nomTable, classe, colFiltre, valeur, affiche, useMotcle, champRetour, aWhere)
+        : isPrecis
+            ? web.servlet.AutoComplete.getContenuPrecis(libelle, nomTable, classe, colFiltre, valeur, affiche, useMotcle, champRetour, aWhere)
+            : web.servlet.AutoComplete.getContenu(libelle, nomTable, classe, colFiltre, valeur, affiche, useMotcle, champRetour, aWhere);
+
+    return Results.Content(json, "application/json", System.Text.Encoding.UTF8);
+}).RequireAuthorization();
 
 app.MapGet("/geo/communes", () =>
 {
-    using DbConnection connection = new UtilDB().GetConn();
-    string json = new GeoService().CommunesGeoJson(connection);
-    return Results.Text(json, "application/json");
-});
+    using var connection = new UtilDB().GetConn();
+    return Results.Content(GeoJson.Communes(connection), "application/geo+json", System.Text.Encoding.UTF8);
+}).RequireAuthorization();
 
-app.MapGet("/geo/fokontany", (string idCommune) =>
+app.MapGet("/geo/fokontany", (HttpRequest request) =>
 {
-    using DbConnection connection = new UtilDB().GetConn();
-    string json = new GeoService().FokontanyGeoJson(connection, idCommune);
-    return Results.Text(json, "application/json");
-});
+    using var connection = new UtilDB().GetConn();
+    return Results.Content(GeoJson.Fokontany(connection, request.Query["idCommune"]), "application/geo+json", System.Text.Encoding.UTF8);
+}).RequireAuthorization();
 
-app.MapGet("/geo/logements", (string idFokontany) =>
+app.MapGet("/geo/logements", (HttpRequest request) =>
 {
-    using DbConnection connection = new UtilDB().GetConn();
-    string json = new GeoService().LogementsGeoJson(connection, idFokontany);
-    return Results.Text(json, "application/json");
-});
+    using var connection = new UtilDB().GetConn();
+    return Results.Content(GeoJson.Logements(connection, request.Query["idFokontany"]), "application/geo+json", System.Text.Encoding.UTF8);
+}).RequireAuthorization();
 
 app.Run();

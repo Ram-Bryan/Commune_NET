@@ -1,57 +1,24 @@
 @page "/logements/saisie"
-@model Commune.War.Pages.Logements.SaisieModel
 @{
-    ViewData["Title"] = Model.EstModification ? "Modifier un logement" : "Nouveau logement";
-}
-<div class="grille-deux grille-deux--formulaire">
-    <section class="carte">
-        <header class="carte__entete"><h2>@ViewData["Title"]</h2></header>
-        @if (!string.IsNullOrWhiteSpace(Model.Erreur))
-        {
-            <div class="alerte alerte--erreur">@Model.Erreur</div>
-        }
-        <form method="post" class="formulaire">
-            <input type="hidden" asp-for="Id" />
-            <div class="champ">
-                <label asp-for="Idfokontany">Fokontany</label>
-                <select asp-for="Idfokontany" required>
-                    <option value="">— Choisir —</option>
-                    @foreach (var fokontany in Model.Fokontanys)
-                    {
-                        <option value="@fokontany.id" selected="@(fokontany.id == Model.Idfokontany ? "selected" : null)">@fokontany.communelib / @fokontany.nom</option>
-                    }
-                </select>
-            </div>
-            <div class="champ">
-                <label asp-for="Nom">Nom / référence</label>
-                <input asp-for="Nom" />
-            </div>
-            <div class="grille-champs">
-                <div class="champ">
-                    <label asp-for="Longitude">Longitude</label>
-                    <input asp-for="Longitude" type="number" step="0.0000001" min="-180" max="180" placeholder="47.5" />
-                </div>
-                <div class="champ">
-                    <label asp-for="Latitude">Latitude</label>
-                    <input asp-for="Latitude" type="number" step="0.0000001" min="-90" max="90" placeholder="-18.9" />
-                </div>
-            </div>
-            <div class="formulaire__actions">
-                <button class="bouton bouton--principal" type="submit">Enregistrer</button>
-                <a class="bouton bouton--discret" href="@(Model.EstModification ? $"/logements/fiche?id={Model.Id}" : "/logements")">Annuler</a>
-            </div>
-        </form>
-    </section>
-    <section class="carte">
-        <header class="carte__entete"><h2>Aperçu</h2></header>
-        <div id="apercu-carte" class="carte-carte"></div>
-    </section>
-</div>
+    var request = Request.Query.ToDictionary(
+        item => item.Key,
+        item => item.Value.ToString(),
+        StringComparer.OrdinalIgnoreCase);
 
-@section Styles {
-    <link rel="stylesheet" href="~/js/lib/leaflet/leaflet.css" />
+    commune.Logement o = new commune.Logement();
+    ApjCore.Affichage.PageInsert pi = new ApjCore.Affichage.PageInsert(o, request);
+    pi.setTitre("Saisie d'un logement");
+    pi.getFormu().getChamp("nom")?.setLibelle("Nom");
+    pi.getFormu().getChamp("idfokontany")?.setLibelle("Fokontany");
+    pi.getFormu().getChamp("longitude")?.setLibelle("Longitude");
+    pi.getFormu().getChamp("latitude")?.setLibelle("Latitude");
+
+    pi.preparerDataFormu();
+    pi.getFormu().makeHtmlInsertTabIndex();
 }
-@section Scripts {
-    <script src="~/js/lib/leaflet/leaflet.js"></script>
-    <script>window.apercuLogement('#apercu-carte', '#Longitude', '#Latitude');</script>
-}
+<section class="page-heading"><div><h1>@pi.getTitre()</h1></div></section>
+<form class="form-shell" method="post" action="/apresTarif.cshtml">
+    <input type="hidden" name="acte" value="insert" /><input type="hidden" name="classe" value="commune.Logement" />
+    <input type="hidden" name="bute" value="/logements" />
+    @Html.Raw(pi.getFormu().getHtmlInsert())
+</form>

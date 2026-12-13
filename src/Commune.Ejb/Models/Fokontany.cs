@@ -29,4 +29,16 @@ public sealed class Fokontany : ClassMAPTable
     public void setIdcommune(string value) => idcommune = value;
     public string getNom() => nom;
     public void setNom(string value) => nom = value;
+
+    public static List<FokontanyLib> Liste(DbConnection connection, string idCommune = null)
+    {
+        string sql = "SELECT id, idcommune, nom, communelib FROM fokontany_lib";
+        object[] parameters = Array.Empty<object>();
+        if (!string.IsNullOrWhiteSpace(idCommune))
+        {
+            sql += " WHERE idcommune = ?";
+            parameters = new object[] { idCommune };
+        }
+        return Data.Db.Query<FokontanyLib>(connection, sql + " ORDER BY communelib, nom", parameters);
+    }
 }

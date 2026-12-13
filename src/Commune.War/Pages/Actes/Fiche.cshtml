@@ -1,111 +1,32 @@
 @page "/actes/fiche"
-@model Commune.War.Pages.Actes.FicheModel
+@using commune
+@using ApjCore.Affichage
 @{
-    ViewData["Title"] = Model.Acte?.id ?? "Acte";
+    IDictionary<string, string> request = Request.Query.ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+    PageConsulte fiche = new PageConsulte(new Acte(), request, null);
+    fiche.setTitre("Fiche acte");
+    fiche.getChamp("id")?.setLibelle("Identifiant");
+    fiche.getChamp("idtypeacte")?.setLibelle("Type d'acte");
+    fiche.getChamp("idcommune")?.setLibelle("Commune");
+    fiche.getChamp("dateacte")?.setLibelle("Date de l'acte");
+    fiche.getChamp("montant")?.setLibelle("Montant");
+    fiche.getChamp("dateexpiration")?.setLibelle("Date d'expiration");
+    string id = fiche.getBase().getTuppleID();
+    bool cree = fiche.getBase() is Acte acte && acte.etat == ConstanteCommune.EtatCree;
+    ViewData["Title"] = fiche.getTitre();
 }
-@if (Model.Acte == null)
-{
-    <div class="alerte alerte--erreur">Acte introuvable.</div>
-}
-else
-{
-    var acte = Model.Acte;
-    bool estCree = acte.etat == 1;
-    <div class="fiche-entete">
-        <div>
-            <p class="fiche-entete__surtitre">Acte @acte.id</p>
-            <h2>@acte.typeactelib</h2>
-            <p class="fiche-entete__meta">
-                <span class="etiquette @(acte.etat == 11 ? "etiquette--vert" : "etiquette--neutre")">@acte.etatlib</span>
-                · @acte.communelib
-                @if (acte.dateexpiration.HasValue)
-                {
-                    <span> · expire le @acte.dateexpiration.Value.ToString("dd/MM/yyyy")</span>
-                }
-            </p>
-        </div>
-        <div class="fiche-entete__actions">
-            @if (estCree)
-            {
-                <form method="post" asp-page-handler="Viser" onsubmit="return confirm('Viser cet acte ? Un acte visé est définitif.');">
-                    <input type="hidden" name="id" value="@acte.id" />
-                    <button class="bouton bouton--principal" type="submit">Viser</button>
-                </form>
-                <a class="bouton bouton--discret" href="/actes/saisie?id=@acte.id">Modifier</a>
-                <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Supprimer cet acte ?');">
-                    <input type="hidden" name="id" value="@acte.id" />
-                    <button class="bouton bouton--danger" type="submit">Supprimer</button>
-                </form>
-            }
-            else
-            {
-                <span class="aide">Acte définitif : ni modifiable, ni supprimable.</span>
-            }
-        </div>
-    </div>
-
-    <div class="grille-deux">
-        <section class="carte">
-            <header class="carte__entete"><h2>Détails</h2></header>
-            <dl class="definition">
-                <dt>Type</dt><dd>@acte.typeactelib</dd>
-                <dt>Commune</dt><dd>@acte.communelib</dd>
-                <dt>Date de l'acte</dt><dd>@acte.dateacte?.ToString("dd/MM/yyyy")</dd>
-                @if (acte.dateevenement.HasValue)
-                {
-                    <dt>Date de l'événement</dt><dd>@acte.dateevenement.Value.ToString("dd/MM/yyyy")</dd>
-                }
-                <dt>Montant</dt><dd>@acte.montant.ToString("N0") Ar</dd>
-                <dt>Demandé par</dt>
-                <dd><a href="/personnes/fiche?id=@acte.iddemandeur">@acte.demandeurlib</a></dd>
-                @if (!string.IsNullOrWhiteSpace(acte.idlogement))
-                {
-                    <dt>Logement</dt>
-                    <dd><a href="/logements/fiche?id=@acte.idlogement">@(Model.LogementLib ?? acte.idlogement)</a></dd>
-                }
-                @if (!string.IsNullOrWhiteSpace(acte.designation))
-                {
-                    <dt>Désignation</dt><dd>@acte.designation</dd>
-                }
-                @if (acte.originalpresente.HasValue || acte.copiepresentee.HasValue)
-                {
-                    <dt>Original</dt><dd>@(acte.originalpresente == 1 ? "présenté" : "non présenté")</dd>
-                    <dt>Copie</dt><dd>@(acte.copiepresentee == 1 ? "présentée" : "non présentée")</dd>
-                }
-                @if (acte.signatairepresent.HasValue)
-                {
-                    <dt>Signataire</dt><dd>@(acte.signatairepresent == 1 ? "présent" : "absent")</dd>
-                }
-                @if (!string.IsNullOrWhiteSpace(acte.idacteprecedent))
-                {
-                    <dt>Acte précédent</dt>
-                    <dd><a href="/actes/fiche?id=@acte.idacteprecedent">@acte.idacteprecedent</a></dd>
-                }
-            </dl>
-        </section>
-
-        <section class="carte">
-            <header class="carte__entete"><h2>Personnes concernées</h2></header>
-            @if (Model.Personnes.Count == 0)
-            {
-                <p class="vide">Aucune personne concernée.</p>
-            }
-            else
-            {
-                <table class="tableau tableau--cliquable">
-                    <thead><tr><th>Personne</th><th>Naissance</th><th>Statut</th></tr></thead>
-                    <tbody>
-                    @foreach (var personne in Model.Personnes)
-                    {
-                        <tr onclick="window.location='/personnes/fiche?id=@personne.id'">
-                            <td><a href="/personnes/fiche?id=@personne.id">@personne.nomcomplet</a></td>
-                            <td>@personne.datenaissance?.ToString("dd/MM/yyyy")</td>
-                            <td>@personne.statutlib</td>
-                        </tr>
-                    }
-                    </tbody>
-                </table>
-            }
-        </section>
-    </div>
-}
+<div class="content-wrapper"><h1 class="box-title">@fiche.getTitre()</h1><div class="row m-0"><div class="col-md-3"></div><div class="col-md-6"><div class="box-fiche"><div class="box"><div class="box-body">
+    @Html.Raw(fiche.getHtml())
+    <br /><div class="box-footer">
+        @if (cree)
+        {
+            <form method="post" action="/apresTarif.cshtml" class="pull-left"><input type="hidden" name="acte" value="delete" /><input type="hidden" name="classe" value="commune.Acte" /><input type="hidden" name="id" value="@id" /><input type="hidden" name="bute" value="/actes" /><button class="btn btn-danger" type="submit">Supprimer</button></form>
+            <a class="btn btn-secondary pull-right" style="margin-right:10px" href="/actes/saisie?id=@id&acte=update">Modifier</a>
+            <form method="post" action="/actes/apresTarif.cshtml" class="pull-right"><input type="hidden" name="acte" value="valider" /><input type="hidden" name="classe" value="commune.Acte" /><input type="hidden" name="id" value="@id" /><input type="hidden" name="bute" value="/actes/fiche?id=@id" /><button class="btn btn-primary" type="submit">Viser</button></form>
+        }
+        else
+        {
+            <span>Acte définitif : ni modifiable, ni supprimable.</span>
+        }
+    </div><br />
+</div></div></div></div></div></div>

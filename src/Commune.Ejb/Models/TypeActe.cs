@@ -1,3 +1,4 @@
+using System.Data.Common;
 using ApjCore.Bean;
 
 namespace commune;
@@ -22,4 +23,16 @@ public sealed class TypeActe : ClassMAPTable
     public void setPrix(decimal value) => prix = value;
     public int? getDureevalabilitemo() => dureevalabilitemo;
     public void setDureevalabilitemo(int? value) => dureevalabilitemo = value;
+
+    public static List<TypeActe> Liste(DbConnection connection)
+    {
+        return Data.Db.Query<TypeActe>(connection,
+            "SELECT id, nom, prix, dureevalabilitemo FROM type_acte ORDER BY nom");
+    }
+
+    public static TypeActe Get(DbConnection connection, string id)
+    {
+        return Data.Db.QueryFirst<TypeActe>(connection,
+            "SELECT id, nom, prix, dureevalabilitemo FROM type_acte WHERE id = ?", id);
+    }
 }

@@ -1,34 +1,48 @@
 @page "/communes"
-@model Commune.War.Pages.Communes.IndexModel
 @{
     ViewData["Title"] = "Communes";
+
+    var request = Request.Query.ToDictionary(
+        item => item.Key,
+        item => item.Value.ToString(),
+        StringComparer.OrdinalIgnoreCase);
+
+    commune.Commune o = new commune.Commune();
+    string[] listeCrt = new[] { "id", "nom" };
+    string[] listeInt = Array.Empty<string>();
+    string[] libEntete = new[] { "Id", "Nom", "Géométrie" };
+
+    ApjCore.Affichage.PageRecherche pr = new ApjCore.Affichage.PageRecherche(o, request, listeCrt, listeInt, 4, libEntete, libEntete.Length);
+    pr.setTitre("Liste des communes");
+    pr.setLien(string.Empty);
+    pr.setApres("/communes");
+
+    pr.getFormu().getChamp("id")?.setLibelle("Id");
+    pr.getFormu().getChamp("nom")?.setLibelle("Nom");
+
+    pr.creerObjetPage(libEntete, null);
+
+    pr.getFormu().setAnotherButton(
+        "<a class='button button-primary' href='/communes/saisie'>Saisie</a>");
+
+    string[] lienTableau = new[] { "/communes/fiche" };
+    string[] colonneLien = new[] { "id" };
+    string[] attributLien = new[] { "id" };
+    pr.getTableau().setLien(lienTableau);
+    pr.getTableau().setColonneLien(colonneLien);
+    pr.getTableau().setAttLien(attributLien);
+
+    pr.getTableau().setLibelleAffiche(new[] { "Id", "Nom", "Géométrie" });
 }
-<section class="carte">
-    <header class="carte__entete">
-        <h2>Communes</h2>
-        <span class="carte__sous-titre">@Model.Lignes.Count commune(s)</span>
-    </header>
-    @if (Model.Lignes.Count == 0)
-    {
-        <p class="vide">Aucune commune enregistrée.</p>
-    }
-    else
-    {
-        <table class="tableau tableau--cliquable">
-            <thead>
-                <tr><th>Nom</th><th class="nombre">Fokontany</th><th>Géométrie</th><th></th></tr>
-            </thead>
-            <tbody>
-            @foreach (var ligne in Model.Lignes)
-            {
-                <tr onclick="window.location='/communes/fiche?id=@ligne.id'">
-                    <td><a href="/communes/fiche?id=@ligne.id">@ligne.nom</a></td>
-                    <td class="nombre">@ligne.nbfokontany</td>
-                    <td>@(ligne.ageo == 1 ? "Polygone" : "—")</td>
-                    <td class="actions"><a class="bouton bouton--discret" href="/communes/saisie?id=@ligne.id">Modifier</a></td>
-                </tr>
-            }
-            </tbody>
-        </table>
-    }
+<section class="page-heading">
+    <div><p class="eyebrow">Commune / Communes</p><h1>@pr.getTitre()</h1></div>
 </section>
+<form class="search-bar" method="get" action="/communes">
+    @Html.Raw(pr.getFormu().getHtmlEnsemble())
+</form>
+@if (pr.getTableauRecap() != null)
+{
+    @Html.Raw(pr.getTableauRecap().getHtml())
+}
+@Html.Raw(pr.getTableau().getHtml())
+@Html.Raw(pr.getBasPage())

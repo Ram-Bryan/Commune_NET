@@ -26,4 +26,9 @@ public sealed class Commune : ClassMAPTable
     public void setId(string value) => id = value;
     public string getNom() => nom;
     public void setNom(string value) => nom = value;
+
+    public static List<CommuneLib> Liste(DbConnection connection)
+    {
+        return Data.Db.Query<CommuneLib>(connection, "SELECT id, nom FROM commune_lib ORDER BY nom");
+    }
 }

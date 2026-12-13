@@ -1,113 +1,22 @@
 @page "/"
-@model Commune.War.Pages.IndexModel
 @{
-    ViewData["Title"] = "Tableau de bord";
-    decimal maxType = Model.Data.ParType.Count == 0 ? 0 : Model.Data.ParType.Max(l => l.montant);
+    ViewData["Title"] = "Commune";
+    (string Title, string But)[] modules =
+    [
+        ("Accueil", "/Pages/Index.cshtml"),
+        ("Communes", "/Pages/Communes/Index.cshtml"),
+        ("Fokontany", "/Pages/Fokontany/Index.cshtml"),
+        ("Logements", "/Pages/Logements/Index.cshtml"),
+        ("Personnes", "/Pages/Personnes/Index.cshtml"),
+        ("Actes", "/Pages/Actes/Index.cshtml"),
+        ("Carte", "/Pages/Carte.cshtml")
+    ];
 }
-<div class="grille-stats">
-    <article class="stat">
-        <span class="stat__libelle">Recettes sur la période</span>
-        <strong class="stat__valeur">@Model.Data.TotalMontant.ToString("N0") Ar</strong>
-        <small>@Model.Data.TotalActes acte(s) visé(s)</small>
-    </article>
-    <article class="stat">
-        <span class="stat__libelle">Période</span>
-        <strong class="stat__valeur stat__valeur--petit">@Model.Data.Du.ToString("dd/MM/yyyy") → @Model.Data.Au.ToString("dd/MM/yyyy")</strong>
-        <small>Seuls les actes visés sont comptabilisés</small>
-    </article>
-    <article class="stat">
-        <span class="stat__libelle">Communes du classement</span>
-        <strong class="stat__valeur">@Model.Data.ParCommune.Count</strong>
-        <small>Communes ayant encaissé sur la période</small>
-    </article>
-</div>
-
-<form method="get" class="filtres filtres--ligne">
-    <div class="champ">
-        <label for="du">Du</label>
-        <input id="du" type="date" name="du" value="@Model.Du" />
-    </div>
-    <div class="champ">
-        <label for="au">Au</label>
-        <input id="au" type="date" name="au" value="@Model.Au" />
-    </div>
-    <button class="bouton bouton--principal" type="submit">Actualiser</button>
-</form>
-
-@if (!string.IsNullOrWhiteSpace(Model.Erreur))
-{
-    <div class="alerte alerte--erreur">@Model.Erreur</div>
-}
-
-<div class="grille-deux">
-    <section class="carte">
-        <header class="carte__entete"><h2>Recettes par type</h2></header>
-        @if (Model.Data.ParType.Count == 0)
-        {
-            <p class="vide">Aucune recette sur la période.</p>
-        }
-        else
-        {
-            <table class="tableau">
-                <thead><tr><th>Type</th><th class="nombre">Actes</th><th class="nombre">Montant</th><th></th></tr></thead>
-                <tbody>
-                @foreach (var ligne in Model.Data.ParType)
-                {
-                    <tr>
-                        <td>@ligne.libelle</td>
-                        <td class="nombre">@ligne.nb</td>
-                        <td class="nombre">@ligne.montant.ToString("N0") Ar</td>
-                        <td class="barre-cellule">
-                            <span class="barre-remplissage" style="width:@(maxType == 0 ? 0 : (int)Math.Round(ligne.montant * 100 / maxType))%"></span>
-                        </td>
-                    </tr>
-                }
-                </tbody>
-            </table>
-        }
-    </section>
-
-    <section class="carte">
-        <header class="carte__entete"><h2>Classement des communes</h2></header>
-        @if (Model.Data.ParCommune.Count == 0)
-        {
-            <p class="vide">Aucune commune classée sur la période.</p>
-        }
-        else
-        {
-            <ol class="classement">
-                @foreach (var ligne in Model.Data.ParCommune)
-                {
-                    <li>
-                        <span class="classement__nom">@ligne.libelle</span>
-                        <span class="classement__valeur">@ligne.montant.ToString("N0") Ar</span>
-                    </li>
-                }
-            </ol>
-        }
-    </section>
-</div>
-
-<section class="carte">
-    <header class="carte__entete"><h2>Détail par jour</h2></header>
-    @if (Model.Data.ParJour.Count == 0)
+<section class="page-heading"><div><p class="eyebrow">Commune · Module État civil</p><h1>État civil</h1><p class="muted">Gestion des actes, des personnes, des communes et des résidents</p></div></section>
+<nav class="module-nav" aria-label="Modules">
+    @foreach (var module in modules)
     {
-        <p class="vide">Aucune recette sur la période.</p>
+        <a class="module-link" href="/module.jsp?but=@module.But"><span>@module.Title</span><span aria-hidden="true">&#8594;</span></a>
     }
-    else
-    {
-        <table class="tableau">
-            <thead><tr><th>Jour</th><th class="nombre">Actes</th><th class="nombre">Montant</th></tr></thead>
-            <tbody>
-            @foreach (var ligne in Model.Data.ParJour)
-            {
-                <tr>
-                    <td>@ligne.jour?.ToString("dd/MM/yyyy")</td>
-                    <td class="nombre">@ligne.nb</td>
-                    <td class="nombre">@ligne.montant.ToString("N0") Ar</td>
-                </tr>
-            }
-            </tbody>
-        </table>
-    }
+</nav>
 </section>

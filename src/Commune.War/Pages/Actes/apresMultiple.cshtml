@@ -1,0 +1,406 @@
+@page "/apresMultiple.cshtml"
+@using Microsoft.AspNetCore.Http
+@using ApjCore.Bean
+@using System.Data.Common
+@using System.Reflection
+@using ApjCore.Affichage
+@using commune
+@using user
+{
+    Dictionary<string, string> request = Context.Request.Query.ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+    if (Context.Request.HasFormContentType)
+    {
+        foreach (var item in Context.Request.Form)
+            if (!request.ContainsKey(item.Key)) request[item.Key] = item.Value.ToString();
+    }
+    string Get(string name) => request.TryGetValue(name, out string value) ? value : string.Empty;
+    string error = null;
+    string acte = Get("acte");
+
+    if (!string.IsNullOrWhiteSpace(acte))
+    {
+        UtilDB database = new();
+        DbConnection connection = null;
+        try
+        {
+            connection = database.GetConn();
+            if (connection == null) throw new InvalidOperationException("Connexion Oracle indisponible.");
+            database.commitOFF();
+            UserEJBBean userEJB = UserEJBBean.fromClaims(Context.User, connection);
+
+            string nomtable = Get("nomtable");
+            string typeBoutton = Get("type");
+            string bute = Get("bute");
+            string classe = Get("classe");
+            string classeFille = Get("classefille");
+            string colonneMere = Get("colonneMere");
+            string id = Get("id");
+            string idmere = Get("idmere");
+            string tempRajout = Get("rajoutLien");
+            string[] tId = ReadValues(Context.Request, "ids");
+            int nbLine = int.TryParse(Get("nombreLigne"), out int parsedLigne) ? parsedLigne : 10;
+            if (nbLine <= 0) nbLine = 10;
+            if (string.IsNullOrWhiteSpace(typeBoutton)) typeBoutton = "3";
+            if (string.IsNullOrWhiteSpace(bute)) bute = "/";
+
+            string rajoutLie = string.Empty;
+            if (!string.IsNullOrWhiteSpace(tempRajout))
+            {
+                foreach (string name in tempRajout.Split('-', StringSplitOptions.RemoveEmptyEntries))
+                    rajoutLie += "&" + name + "=" + Get(name);
+            }
+
+            if (string.IsNullOrWhiteSpace(classe)) throw new InvalidOperationException("Classe requise.");
+            ClassMAPTable mere = (ClassMAPTable)Activator.CreateInstance(ResolveType(classe));
+
+            // Comme dans apresMultiple.jsp : un insert portant déjà un id devient un updateInsert.
+            if (string.Equals(acte, "insert", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(Get(mere.getAttributIDName())))
+            {
+                acte = "updateInsert";
+            }
+
+            string val = string.Empty;
+            string earlyRedirect = null;
+            ClassMAPTable fille = null;
+            if (!string.IsNullOrWhiteSpace(classeFille))
+            {
+                fille = (ClassMAPTable)Activator.CreateInstance(ResolveType(classeFille));
+                if (!string.IsNullOrWhiteSpace(nomtable)) fille.setNomTable(nomtable);
+            }
+
+            switch (acte.ToLowerInvariant())
+            {
+                case "insertsanscontrole":
+                case "insert":
+                {
+                    RequireFille(fille, classeFille);
+                    PageInsertMultiple page = new PageInsertMultiple(mere, fille, request, nbLine, tId);
+                    ClassMere mereValue = (ClassMere)page.getObjectAvecValeur();
+                    ClassMAPTable[] filles = string.Equals(acte, "insertsanscontrole", StringComparison.OrdinalIgnoreCase)
+                        ? page.getObjectFilleAvecValeurSansControle()
+                        : page.getObjectFilleAvecValeur();
+                    foreach (ClassMAPTable child in filles)
+                        if (!string.IsNullOrWhiteSpace(nomtable)) child.setNomTable(nomtable);
+
+                    if (mereValue is ClassEtat etatMere)
+                    {
+                        etatMere.setEtat(ApjCore.Constante.ConstanteEtat.getEtatCreer());
+                        mereValue.setValChamp("iduser", "0");
+                    }
+
+                    ClassMAPTable created;
+                    if (!string.IsNullOrWhiteSpace(mereValue.getLiaisonFille()))
+                    {
+                        mereValue.setFille(filles.Cast<ClassFille>().ToArray());
+                        created = (ClassMAPTable)userEJB.createObject(mereValue, connection);
+                    }
+                    else
+                    {
+                        created = (ClassMAPTable)userEJB.createObject(mereValue, connection);
+                        foreach (ClassMAPTable child in filles)
+                        {
+                            child.setValChamp(colonneMere, created.getTuppleID());
+                            userEJB.createObject(child, connection);
+                        }
+                    }
+                    idmere = created.getTuppleID();
+                    earlyRedirect = AppendModuleQuery(BuildModuleReturn(bute), "id", idmere);
+                    break;
+                }
+
+                case "updateinsert":
+                case "updatesanscontrole":
+                case "interview":
+                {
+                    RequireFille(fille, classeFille);
+                    PageInsertMultiple page = new PageInsertMultiple(mere, fille, request, nbLine, tId);
+                    ClassMere mereValue = (ClassMere)page.getObjectAvecValeur();
+                    ClassMAPTable[] filles = string.Equals(acte, "updatesanscontrole", StringComparison.OrdinalIgnoreCase)
+                        ? page.getObjectFilleAvecValeurSansControle()
+                        : page.getObjectFilleAvecValeur();
+
+                    if (string.Equals(acte, "interview", StringComparison.OrdinalIgnoreCase) && mereValue is ClassEtat etatMere)
+                        etatMere.setEtat(ApjCore.Constante.ConstanteEtat.getEtatInterviewe());
+
+                    foreach (ClassMAPTable child in filles)
+                        if (!string.IsNullOrWhiteSpace(nomtable)) child.setNomTable(nomtable);
+                    userEJB.updateObjectMultiple(mereValue, colonneMere, filles, connection);
+                    idmere = mereValue.getTuppleID();
+                    earlyRedirect = AppendModuleQuery(BuildModuleReturn(bute), "id", idmere);
+                    break;
+                }
+
+                case "insertfille":
+                {
+                    RequireFille(fille, classeFille);
+                    string parentId = Get("idMere");
+                    if (string.IsNullOrWhiteSpace(parentId)) throw new Exception("Id mere not provided");
+                    PageInsertMultiple page = new PageInsertMultiple(mere, fille, request, nbLine, tId);
+                    foreach (ClassMAPTable child in page.getObjectFilleAvecValeur())
+                    {
+                        if (!string.IsNullOrWhiteSpace(nomtable)) child.setNomTable(nomtable);
+                        child.setValChamp(colonneMere, parentId);
+                        userEJB.createObject(child, connection);
+                    }
+                    earlyRedirect = AppendModuleQuery(BuildModuleReturn(bute), "id", parentId);
+                    break;
+                }
+
+                case "insertfilleseul":
+                {
+                    RequireFille(fille, classeFille);
+                    PageInsertMultiple page = new PageInsertMultiple(mere, fille, request, nbLine, tId);
+                    foreach (ClassMAPTable child in page.getObjectFilleAvecValeur())
+                        userEJB.createObject(child, connection);
+                    earlyRedirect = BuildModuleReturn(bute);
+                    break;
+                }
+
+                case "deletefille":
+                {
+                    RequireFille(fille, classeFille);
+                    PageInsertMultiple page = new PageInsertMultiple(mere, fille, request, nbLine, tId);
+                    ClassMere mereValue = (ClassMere)page.getObjectAvecValeur();
+                    if (mereValue.getEtat() >= ApjCore.Constante.ConstanteEtat.getEtatValider())
+                        throw new Exception("Objet deja viser non modifiable");
+                    foreach (ClassMAPTable child in page.getObjectFilleAvecValeur())
+                    {
+                        if (!string.IsNullOrWhiteSpace(nomtable)) child.setNomTable(nomtable);
+                        ((ClassFille)child).setLiaisonMere(colonneMere);
+                        userEJB.deleteObjetFille(child, connection);
+                    }
+                    break;
+                }
+
+                case "update":
+                {
+                    Page page = new Page(mere, request);
+                    ClassMAPTable value = page.getObjectAvecValeur();
+                    if (!string.IsNullOrWhiteSpace(nomtable)) value.setNomTable(nomtable);
+                    userEJB.updateObject(value, connection);
+                    break;
+                }
+
+                case "delete":
+                {
+                    mere.setValChamp(mere.getAttributIDName(), id);
+                    if (!string.IsNullOrWhiteSpace(nomtable)) mere.setNomTable(nomtable);
+                    ClassMAPTable target = Reload(mere, id, nomtable, connection);
+                    if (target == null) throw new Exception("Erreur durant la suppression, Objet introuvable");
+                    userEJB.deleteObject(target, connection);
+                    break;
+                }
+
+                case "valider":
+                {
+                    mere.setValChamp(mere.getAttributIDName(), id);
+                    ClassMAPTable loaded = Reload(mere, id, null, connection);
+                    if (loaded is ClassEtat state)
+                    {
+                        ClassMAPTable validated = (ClassMAPTable)userEJB.validerObject(state, connection);
+                        val = validated.getTuppleID();
+                    }
+                    else throw new InvalidOperationException("La classe n'est pas une ClassEtat.");
+                    earlyRedirect = BuildIdRedirect(bute, rajoutLie, val);
+                    break;
+                }
+
+                case "validermultiple":
+                {
+                    foreach (string currentId in tId)
+                    {
+                        ClassMAPTable loaded = Reload((ClassMAPTable)Activator.CreateInstance(mere.GetType()), currentId, null, connection);
+                        if (loaded is ClassEtat state)
+                        {
+                            state.setEtat(ApjCore.Constante.ConstanteEtat.getEtatValider());
+                            userEJB.validerObject(state, connection);
+                        }
+                    }
+                    earlyRedirect = BuildIdRedirect(bute, rajoutLie, val);
+                    break;
+                }
+
+                case "deletemultiple":
+                {
+                    foreach (string currentId in tId)
+                    {
+                        ClassMAPTable loaded = Reload((ClassMAPTable)Activator.CreateInstance(mere.GetType()), currentId, null, connection);
+                        if (loaded != null) userEJB.deleteObject(loaded, connection);
+                    }
+                    earlyRedirect = BuildModuleReturn(bute);
+                    break;
+                }
+
+                case "attacher":
+                {
+                    foreach (string currentId in tId)
+                    {
+                        ClassMAPTable loaded = Reload((ClassMAPTable)Activator.CreateInstance(mere.GetType()), currentId, null, connection);
+                        if (loaded is ClassEtat state) userEJB.validerObject(state, connection);
+                    }
+                    break;
+                }
+
+                case "debaucher":
+                {
+                    mere.setValChamp(mere.getAttributIDName(), Get("idpers"));
+                    if (!string.IsNullOrWhiteSpace(nomtable)) mere.setNomTable(nomtable);
+                    userEJB.createObject(mere, connection);
+                    earlyRedirect = BuildModuleReturn(bute);
+                    break;
+                }
+
+                case "annuler":
+                {
+                    mere.setValChamp(mere.getAttributIDName(), id);
+                    ClassMAPTable loaded = Reload(mere, id, null, connection);
+                    if (loaded is ClassEtat state) userEJB.annulerObject(state, connection);
+                    else throw new InvalidOperationException("La classe n'est pas une ClassEtat.");
+                    break;
+                }
+
+                case "annulervisa":
+                {
+                    mere.setValChamp(mere.getAttributIDName(), id);
+                    ClassMAPTable loaded = Reload(mere, id, null, connection);
+                    if (loaded is ClassEtat state) userEJB.annulerVisa(state, connection);
+                    else throw new InvalidOperationException("La classe n'est pas une ClassEtat.");
+                    break;
+                }
+
+                case "cloturer":
+                {
+                    mere.setValChamp(mere.getAttributIDName(), id);
+                    ClassMAPTable loaded = Reload(mere, id, null, connection);
+                    if (loaded is ClassEtat state) userEJB.cloturerObject(state, connection);
+                    else throw new InvalidOperationException("La classe n'est pas une ClassEtat.");
+                    break;
+                }
+
+                case "finaliser":
+                {
+                    // UserEJB.finaliser ne fait que passer l'objet en mode "modif" (méthode dépréciée).
+                    mere.setMode("modif");
+                    break;
+                }
+
+                default:
+                    throw new InvalidOperationException("Action apresMultiple non prise en charge: " + acte);
+            }
+
+            database.valider();
+
+            if (!string.IsNullOrWhiteSpace(earlyRedirect))
+            {
+                Context.Response.Redirect(earlyRedirect);
+                return;
+            }
+
+            string returnUrl = BuildReturnUrl(bute, rajoutLie, val, id);
+            Context.Response.Redirect(returnUrl);
+            return;
+        }
+        catch (Exception exception)
+        {
+            try { database.annuler(); } catch { }
+            error = exception.Message;
+        }
+        finally
+        {
+            if (connection != null)
+            {
+                try { database.annuler(); } catch { }
+                try { connection.Close(); } catch { }
+            }
+        }
+    }
+    ViewData["Title"] = "Traitement mère-fille Commune";
+    ViewData["Error"] = error;
+}
+<section class="page-heading"><div><p class="eyebrow">Commune · Traitement mère-fille</p><h1>Enregistrement non effectué</h1></div></section>
+<div class="notice notice-error" role="alert">@(ViewData["Error"] as string ?? "Cette page attend une action provenant d'un formulaire mère-fille.")</div>
+<a class="button button-quiet" href="/">Retour</a>
+@functions {
+    private static string[] ReadValues(Microsoft.AspNetCore.Http.HttpRequest request, string name)
+    {
+        List<string> values = new List<string>();
+        foreach (string value in request.Query[name]) values.Add(value);
+        if (request.HasFormContentType)
+        {
+            foreach (string value in request.Form[name]) values.Add(value);
+        }
+        return values.ToArray();
+    }
+
+    private static Type ResolveType(string classe)
+    {
+        Type type = Type.GetType(classe);
+        if (type != null) return type;
+
+        foreach (System.Reflection.Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            type = assembly.GetType(classe, false);
+            if (type != null) return type;
+        }
+
+        // Les pages de traitement n'accèdent aux modèles que par reflexion : force
+        // le chargement de l'assembly métier pour que le type soit trouvable.
+        try { type = Assembly.Load("Commune.Ejb").GetType(classe, false); }
+        catch { }
+
+        return type ?? throw new InvalidOperationException("Classe inconnue: " + classe);
+    }
+
+    private static void RequireFille(ClassMAPTable fille, string classeFille)
+    {
+        if (fille == null)
+            throw new InvalidOperationException("Classe fille requise (" + classeFille + ").");
+    }
+
+    private static ClassMAPTable Reload(ClassMAPTable model, string id, string nomtable, DbConnection connection)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        return model.getById(id, string.IsNullOrWhiteSpace(nomtable) ? null : nomtable, connection);
+    }
+
+    private static string BuildIdRedirect(string bute, string rajoutLie, string id)
+    {
+        string url = BuildModuleReturn(bute + rajoutLie);
+        return AppendModuleQuery(url, "id", id);
+    }
+
+    private static string BuildReturnUrl(string bute, string rajoutLie, string val, string id)
+    {
+        string url = BuildModuleReturn(bute + rajoutLie);
+        url = AppendModuleQuery(url, "valeur", val ?? string.Empty);
+        if (!string.IsNullOrWhiteSpace(id) && !HasModuleQueryKey(url, "id"))
+            url = AppendModuleQuery(url, "id", id);
+        return url;
+    }
+
+    private static string BuildModuleReturn(string target)
+    {
+        if (string.IsNullOrWhiteSpace(target)) return "/";
+        string[] parts = target.TrimStart('/').Split('&', StringSplitOptions.RemoveEmptyEntries);
+        string url = "/" + parts[0];
+        foreach (string part in parts.Skip(1))
+        {
+            string[] pair = part.Split('=', 2);
+            url = AppendModuleQuery(url, pair[0], pair.Length > 1 ? pair[1] : string.Empty);
+        }
+        return url;
+    }
+
+    private static string AppendModuleQuery(string url, string name, string value)
+    {
+        string separator = url.Contains('?') ? "&" : "?";
+        return url + separator + Uri.EscapeDataString(name) + "=" + Uri.EscapeDataString(value ?? string.Empty);
+    }
+
+    private static bool HasModuleQueryKey(string url, string name)
+    {
+        return url.Split('?', 2).Skip(1).SelectMany(query => query.Split('&'))
+            .Any(pair => string.Equals(pair.Split('=', 2)[0], name, StringComparison.OrdinalIgnoreCase));
+    }
+}

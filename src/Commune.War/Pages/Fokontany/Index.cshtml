@@ -1,33 +1,48 @@
 @page "/fokontany"
-@model Commune.War.Pages.Fokontany.IndexModel
 @{
     ViewData["Title"] = "Fokontany";
+
+    var request = Request.Query.ToDictionary(
+        item => item.Key,
+        item => item.Value.ToString(),
+        StringComparer.OrdinalIgnoreCase);
+
+    commune.Fokontany o = new commune.Fokontany();
+    string[] listeCrt = new[] { "id", "nom", "idcommune" };
+    string[] listeInt = Array.Empty<string>();
+    string[] libEntete = new[] { "Id", "Nom", "Commune", "Logements" };
+
+    ApjCore.Affichage.PageRecherche pr = new ApjCore.Affichage.PageRecherche(o, request, listeCrt, listeInt, 4, libEntete, libEntete.Length);
+    pr.setTitre("Liste des fokontany");
+    pr.setLien(string.Empty);
+    pr.setApres("/fokontany");
+
+    pr.getFormu().getChamp("id")?.setLibelle("Id");
+    pr.getFormu().getChamp("nom")?.setLibelle("Nom");
+
+    pr.creerObjetPage(libEntete, null);
+
+    pr.getFormu().setAnotherButton(
+        "<a class='button button-primary' href='/fokontany/saisie'>Saisie</a>");
+
+    string[] lienTableau = new[] { "/fokontany/fiche" };
+    string[] colonneLien = new[] { "id" };
+    string[] attributLien = new[] { "id" };
+    pr.getTableau().setLien(lienTableau);
+    pr.getTableau().setColonneLien(colonneLien);
+    pr.getTableau().setAttLien(attributLien);
+
+    pr.getTableau().setLibelleAffiche(new[] { "Id", "Nom", "Commune", "Logements" });
 }
-<section class="carte">
-    <header class="carte__entete">
-        <h2>Fokontany</h2>
-        <span class="carte__sous-titre">@Model.Lignes.Count fokontany</span>
-    </header>
-    @if (Model.Lignes.Count == 0)
-    {
-        <p class="vide">Aucun fokontany enregistré.</p>
-    }
-    else
-    {
-        <table class="tableau tableau--cliquable">
-            <thead><tr><th>Nom</th><th>Commune</th><th class="nombre">Logements</th><th>Géométrie</th><th></th></tr></thead>
-            <tbody>
-            @foreach (var ligne in Model.Lignes)
-            {
-                <tr onclick="window.location='/fokontany/fiche?id=@ligne.id'">
-                    <td><a href="/fokontany/fiche?id=@ligne.id">@ligne.nom</a></td>
-                    <td>@ligne.communelib</td>
-                    <td class="nombre">@ligne.nblogements</td>
-                    <td>@(ligne.ageo == 1 ? "Polygone" : "—")</td>
-                    <td class="actions"><a class="bouton bouton--discret" href="/fokontany/saisie?id=@ligne.id">Modifier</a></td>
-                </tr>
-            }
-            </tbody>
-        </table>
-    }
+<section class="page-heading">
+    <div><p class="eyebrow">Commune / Fokontany</p><h1>@pr.getTitre()</h1></div>
 </section>
+<form class="search-bar" method="get" action="/fokontany">
+    @Html.Raw(pr.getFormu().getHtmlEnsemble())
+</form>
+@if (pr.getTableauRecap() != null)
+{
+    @Html.Raw(pr.getTableauRecap().getHtml())
+}
+@Html.Raw(pr.getTableau().getHtml())
+@Html.Raw(pr.getBasPage())

@@ -1,0 +1,127 @@
+@page "/apresTarif.cshtml"
+@using System.Data.Common
+@using ApjCore.Affichage
+@using ApjCore.Bean
+@using ApjCore.Utilitaire
+@using commune
+@using user
+@{
+    string error = null;
+    string action = Request.Query["acte"].ToString();
+    string returnTo = Request.Query["bute"].ToString();
+
+    if (Request.HasFormContentType)
+    {
+        var form = await Request.ReadFormAsync();
+        Dictionary<string, string> request = Request.Query.ToDictionary(
+            item => item.Key,
+            item => item.Value.ToString(),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var item in form)
+            request[item.Key] = item.Value.ToString();
+
+        action = request.TryGetValue("acte", out string requestAction) ? requestAction : string.Empty;
+        returnTo = request.TryGetValue("bute", out string requestReturn) ? requestReturn : string.Empty;
+        UtilDB database = new UtilDB();
+        DbConnection connection = null;
+        try
+        {
+            connection = database.GetConn();
+            if (connection == null) throw new InvalidOperationException("Connexion Oracle indisponible.");
+            database.commitOFF();
+            UserEJBBean userEJB = UserEJBBean.fromClaims(HttpContext.User, connection);
+            string classe = request.TryGetValue("classe", out string requestClass) ? requestClass : string.Empty;
+            string id = request.TryGetValue("id", out string requestId) ? requestId : string.Empty;
+            if (string.IsNullOrWhiteSpace(classe)) throw new InvalidOperationException("Classe requise.");
+
+            ClassMAPTable entity = CreateModel(classe);
+            string idValue = request.TryGetValue(entity.getAttributIDName(), out string requestEntityId)
+                ? requestEntityId
+                : id;
+            if (string.Equals(action, "insert", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(idValue))
+                action = "update";
+
+            switch (action.ToLowerInvariant())
+            {
+                case "insert":
+                {
+                    ClassMAPTable value = new Page(entity, request).getObjectAvecValeur();
+                    userEJB.createObject(value, connection);
+                    id = value.getTuppleID();
+                    break;
+                }
+                case "update":
+                {
+                    ClassMAPTable value = new Page(entity, request).getObjectAvecValeur();
+                    userEJB.updateObject(value, connection);
+                    id = value.getTuppleID();
+                    break;
+                }
+                case "delete":
+                {
+                    entity.setValChamp(entity.getAttributIDName(), idValue);
+                    userEJB.deleteObject(entity, connection);
+                    break;
+                }
+                case "valider":
+                {
+                    entity.setValChamp(entity.getAttributIDName(), idValue);
+                    if (entity is not ClassEtat state)
+                        throw new InvalidOperationException("La classe n'est pas une ClassEtat.");
+                    userEJB.validerObject(state, connection);
+                    id = state.getTuppleID();
+                    break;
+                }
+                case "annuler":
+                {
+                    entity.setValChamp(entity.getAttributIDName(), idValue);
+                    if (entity is not ClassEtat state)
+                        throw new InvalidOperationException("La classe n'est pas une ClassEtat.");
+                    userEJB.annulerObject(state, connection);
+                    id = state.getTuppleID();
+                    break;
+                }
+                default:
+                    throw new InvalidOperationException("Action apresTarif non prise en charge : " + action);
+            }
+
+            database.valider();
+            if (!string.IsNullOrWhiteSpace(id) && returnTo.Contains("{id}", StringComparison.Ordinal))
+                returnTo = returnTo.Replace("{id}", Uri.EscapeDataString(id), StringComparison.Ordinal);
+            Response.Redirect(Url.IsLocalUrl(returnTo) ? returnTo : "/");
+            return;
+        }
+        catch (Exception exception)
+        {
+            try { database.annuler(); } catch { }
+            error = exception.Message;
+        }
+        finally
+        {
+            if (connection != null)
+            {
+                try { connection.Close(); } catch { }
+            }
+        }
+    }
+
+    ViewData["Title"] = "Traitement APJ";
+}
+<section class="page-heading"><div><p class="eyebrow">APJ · Traitement</p><h1>Enregistrement non effectué</h1></div></section>
+<div class="notice notice-error" role="alert">@(error ?? "Cette page attend une action POST provenant d'un formulaire APJ.")</div>
+<a class="button button-quiet" href="/">Retour</a>
+@functions {
+    private static ClassMAPTable CreateModel(string classe) => classe switch
+    {
+        "commune.Commune" => new Commune(),
+        "commune.Fokontany" => new commune.Fokontany(),
+        "commune.Logement" => new Logement(),
+        "commune.Personne" => new Personne(),
+        "commune.Residence" => new Residence(),
+        "commune.Mariage" => new Mariage(),
+        "commune.Acte" => new Acte(),
+        "commune.ActePersonne" => new ActePersonne(),
+        _ => throw new InvalidOperationException("Classe APJ non autorisée : " + classe)
+    };
+}

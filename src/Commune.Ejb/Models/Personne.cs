@@ -3,7 +3,7 @@ using ApjCore.Bean;
 
 namespace commune;
 
-public sealed class Personne : ClassMAPTable
+public sealed partial class Personne : ClassMAPTable
 {
     public string id { get; set; }
     public string nom { get; set; }

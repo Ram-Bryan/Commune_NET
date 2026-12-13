@@ -1,101 +1,28 @@
 @page "/personnes/saisie"
-@model Commune.War.Pages.Personnes.SaisieModel
 @{
-    ViewData["Title"] = Model.EstModification ? "Modifier une personne" : "Nouvelle personne";
+    var request = Request.Query.ToDictionary(
+        item => item.Key,
+        item => item.Value.ToString(),
+        StringComparer.OrdinalIgnoreCase);
+
+    commune.Personne o = new commune.Personne();
+    ApjCore.Affichage.PageInsert pi = new ApjCore.Affichage.PageInsert(o, request);
+    pi.setTitre("Saisie d'une personne");
+    pi.getFormu().getChamp("nom")?.setLibelle("Nom");
+    pi.getFormu().getChamp("prenom")?.setLibelle("Prénom");
+    pi.getFormu().getChamp("idsexe")?.setLibelle("Sexe");
+    pi.getFormu().getChamp("datenaissance")?.setLibelle("Date de naissance");
+    pi.getFormu().getChamp("lieunaissance")?.setLibelle("Lieu de naissance");
+    pi.getFormu().getChamp("idpere")?.setLibelle("Père");
+    pi.getFormu().getChamp("idmere")?.setLibelle("Mère");
+    pi.getFormu().getChamp("datedeces")?.setLibelle("Date de décès");
+
+    pi.preparerDataFormu();
+    pi.getFormu().makeHtmlInsertTabIndex();
 }
-<section class="carte carte--etroite">
-    <header class="carte__entete"><h2>@ViewData["Title"]</h2></header>
-    @if (!string.IsNullOrWhiteSpace(Model.Erreur))
-    {
-        <div class="alerte alerte--erreur">@Model.Erreur</div>
-    }
-    @if (Model.DateDeces.HasValue)
-    {
-        <div class="alerte alerte--avertissement">
-            Personne décédée le @Model.DateDeces.Value.ToString("dd/MM/yyyy"). La date de décès ne se modifie que par un acte de décès.
-        </div>
-    }
-    <form method="post" class="formulaire">
-        <input type="hidden" asp-for="Id" />
-        <div class="grille-champs">
-            <div class="champ">
-                <label asp-for="Nom">Nom</label>
-                <input asp-for="Nom" required />
-            </div>
-            <div class="champ">
-                <label asp-for="Prenom">Prénom</label>
-                <input asp-for="Prenom" />
-            </div>
-        </div>
-        <div class="grille-champs">
-            <div class="champ">
-                <label asp-for="Idsexe">Sexe</label>
-                <select asp-for="Idsexe" required>
-                    <option value="">— Choisir —</option>
-                    @foreach (var sexe in Model.Sexes)
-                    {
-                        <option value="@sexe.id" selected="@(sexe.id == Model.Idsexe ? "selected" : null)">@sexe.libelle</option>
-                    }
-                </select>
-            </div>
-            <div class="champ">
-                <label asp-for="Datenaissance">Date de naissance</label>
-                <input asp-for="Datenaissance" type="date" required />
-            </div>
-        </div>
-        <div class="champ">
-            <label asp-for="Lieunaissance">Lieu de naissance</label>
-            <input asp-for="Lieunaissance" />
-        </div>
-        <div class="grille-champs">
-            <div class="champ">
-                <label asp-for="Idpere">Père</label>
-                <select asp-for="Idpere">
-                    <option value="">— Inconnu —</option>
-                    @foreach (var personne in Model.Personnes.Where(p => p.id != Model.Id))
-                    {
-                        <option value="@personne.id" selected="@(personne.id == Model.Idpere ? "selected" : null)">@personne.nom @personne.prenom</option>
-                    }
-                </select>
-            </div>
-            <div class="champ">
-                <label asp-for="Idmere">Mère</label>
-                <select asp-for="Idmere">
-                    <option value="">— Inconnue —</option>
-                    @foreach (var personne in Model.Personnes.Where(p => p.id != Model.Id))
-                    {
-                        <option value="@personne.id" selected="@(personne.id == Model.Idmere ? "selected" : null)">@personne.nom @personne.prenom</option>
-                    }
-                </select>
-            </div>
-        </div>
-
-        @if (!Model.EstModification)
-        {
-            <fieldset class="fieldset">
-                <legend>Reprise de données — résidence initiale (facultatif)</legend>
-                <div class="grille-champs">
-                    <div class="champ">
-                        <label asp-for="Idlogement">Logement</label>
-                        <select asp-for="Idlogement">
-                            <option value="">— Aucun —</option>
-                            @foreach (var logement in Model.Logements)
-                            {
-                                <option value="@logement.id" selected="@(logement.id == Model.Idlogement ? "selected" : null)">@logement.communelib / @logement.fokontanylib / @logement.nom</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="champ">
-                        <label asp-for="DateDebut">Date de début</label>
-                        <input asp-for="DateDebut" type="date" />
-                    </div>
-                </div>
-            </fieldset>
-        }
-
-        <div class="formulaire__actions">
-            <button class="bouton bouton--principal" type="submit">Enregistrer</button>
-            <a class="bouton bouton--discret" href="@(Model.EstModification ? $"/personnes/fiche?id={Model.Id}" : "/personnes")">Annuler</a>
-        </div>
-    </form>
-</section>
+<section class="page-heading"><div><h1>@pi.getTitre()</h1></div></section>
+<form class="form-shell" method="post" action="/apresTarif.cshtml">
+    <input type="hidden" name="acte" value="insert" /><input type="hidden" name="classe" value="commune.Personne" />
+    <input type="hidden" name="bute" value="/personnes/fiche" />
+    @Html.Raw(pi.getFormu().getHtmlInsert())
+</form>
