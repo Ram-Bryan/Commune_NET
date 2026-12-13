@@ -1,0 +1,26 @@
+@page "/carte"
+@model Commune.War.Pages.CarteModel
+@{
+    ViewData["Title"] = "Carte";
+}
+<section class="carte carte--pleine">
+    <header class="carte__entete">
+        <h2>Géographie</h2>
+        <span class="carte__sous-titre">Cliquez sur une commune pour afficher ses fokontany, puis sur un fokontany pour ses logements.</span>
+    </header>
+    <div class="carte-carte carte-carte--grande" id="carte">
+        <div class="carte-carte__legende">
+            <span><i class="pastille pastille--commune"></i> Commune</span>
+            <span><i class="pastille pastille--fokontany"></i> Fokontany</span>
+            <span><i class="pastille pastille--logement"></i> Logement</span>
+        </div>
+    </div>
+</section>
+
+@section Styles {
+    <link rel="stylesheet" href="~/js/lib/leaflet/leaflet.css" />
+}
+@section Scripts {
+    <script src="~/js/lib/leaflet/leaflet.js"></script>
+    <script>window.cartePage('#carte');</script>
+}

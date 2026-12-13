@@ -258,7 +258,7 @@ namespace ApjCore.Bean
             {
                 return retour;
             }
-            using (DbCommand command = c.CreateCommand())
+            using (DbCommand command = UtilDB.CreateCommand(c))
             {
                 command.CommandText = "SELECT * FROM " + nomT + " WHERE 1=0";
                 using (DbDataReader reader = command.ExecuteReader(CommandBehavior.SchemaOnly | CommandBehavior.KeyInfo))

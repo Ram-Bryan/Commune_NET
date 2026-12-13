@@ -1,0 +1,82 @@
+@page "/actes"
+@model Commune.War.Pages.Actes.IndexModel
+@{
+    ViewData["Title"] = "Actes";
+}
+<section class="carte">
+    <header class="carte__entete">
+        <h2>Actes</h2>
+        <span class="carte__sous-titre">@Model.Lignes.Count résultat(s)</span>
+    </header>
+    <form method="get" class="filtres">
+        <div class="champ">
+            <label for="recherche">Recherche</label>
+            <input id="recherche" name="recherche" value="@Model.Recherche" placeholder="N° acte, demandeur, désignation" />
+        </div>
+        <div class="champ">
+            <label for="idtype">Type</label>
+            <select id="idtype" name="idtype">
+                <option value="">Tous</option>
+                @foreach (var type in Model.Types)
+                {
+                    <option value="@type.id" selected="@(type.id == Model.IdType ? "selected" : null)">@type.nom</option>
+                }
+            </select>
+        </div>
+        <div class="champ">
+            <label for="etat">État</label>
+            <select id="etat" name="etat">
+                <option value="">Tous</option>
+                <option value="1" selected="@(Model.Etat == "1" ? "selected" : null)">Créé</option>
+                <option value="11" selected="@(Model.Etat == "11" ? "selected" : null)">Visé</option>
+            </select>
+        </div>
+        <div class="champ">
+            <label for="idcommune">Commune</label>
+            <select id="idcommune" name="idcommune">
+                <option value="">Toutes</option>
+                @foreach (var commune in Model.Communes)
+                {
+                    <option value="@commune.id" selected="@(commune.id == Model.IdCommune ? "selected" : null)">@commune.nom</option>
+                }
+            </select>
+        </div>
+        <div class="champ">
+            <label for="du">Du</label>
+            <input id="du" type="date" name="du" value="@Model.Du" />
+        </div>
+        <div class="champ">
+            <label for="au">Au</label>
+            <input id="au" type="date" name="au" value="@Model.Au" />
+        </div>
+        <button class="bouton bouton--principal" type="submit">Filtrer</button>
+        <a class="bouton bouton--discret" href="/actes">Réinitialiser</a>
+    </form>
+
+    @if (Model.Lignes.Count == 0)
+    {
+        <p class="vide">Aucun acte ne correspond aux critères.</p>
+    }
+    else
+    {
+        <table class="tableau tableau--cliquable">
+            <thead>
+                <tr><th>N°</th><th>Type</th><th>Date</th><th>Demandeur</th><th>Commune</th><th class="nombre">Montant</th><th>État</th></tr>
+            </thead>
+            <tbody>
+            @foreach (var acte in Model.Lignes)
+            {
+                <tr onclick="window.location='/actes/fiche?id=@acte.id'">
+                    <td><a href="/actes/fiche?id=@acte.id">@acte.id</a></td>
+                    <td>@acte.typeactelib</td>
+                    <td>@acte.dateacte?.ToString("dd/MM/yyyy")</td>
+                    <td>@acte.demandeurlib</td>
+                    <td>@acte.communelib</td>
+                    <td class="nombre">@acte.montant.ToString("N0") Ar</td>
+                    <td><span class="etiquette @(acte.etat == 11 ? "etiquette--vert" : "etiquette--neutre")">@acte.etatlib</span></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</section>

@@ -1,0 +1,71 @@
+@page "/logements/fiche"
+@model Commune.War.Pages.Logements.FicheModel
+@{
+    ViewData["Title"] = Model.Logement?.nom ?? "Logement";
+}
+@if (Model.Logement == null)
+{
+    <div class="alerte alerte--erreur">Logement introuvable.</div>
+}
+else
+{
+    <div class="fiche-entete">
+        <div>
+            <p class="fiche-entete__surtitre">Logement</p>
+            <h2>@(string.IsNullOrWhiteSpace(Model.Logement.nom) ? Model.Logement.id : Model.Logement.nom)</h2>
+            <p class="fiche-entete__meta">@Model.Fokontanylib / @Model.Communelib · @Model.Residents.Count résident(s) actuel(s)</p>
+        </div>
+        <div class="fiche-entete__actions">
+            <a class="bouton bouton--principal" href="/logements/saisie?id=@Model.Logement.id">Modifier</a>
+            <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Supprimer ce logement ?');">
+                <input type="hidden" name="id" value="@Model.Logement.id" />
+                <button class="bouton bouton--danger" type="submit">Supprimer</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="grille-deux">
+        <section class="carte">
+            <header class="carte__entete"><h2>Résidents actuels</h2></header>
+            @if (Model.Residents.Count == 0)
+            {
+                <p class="vide">Aucun résident actuel.</p>
+            }
+            else
+            {
+                <table class="tableau tableau--cliquable">
+                    <thead><tr><th>Nom</th><th>Depuis</th><th>Statut</th></tr></thead>
+                    <tbody>
+                    @foreach (var personne in Model.Residents)
+                    {
+                        <tr onclick="window.location='/personnes/fiche?id=@personne.id'">
+                            <td><a href="/personnes/fiche?id=@personne.id">@personne.nomcomplet</a></td>
+                            <td>@personne.datedebut?.ToString("dd/MM/yyyy")</td>
+                            <td>@personne.statutlib</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </section>
+        <section class="carte">
+            <header class="carte__entete"><h2>Situation</h2></header>
+            <div id="carte-logement" class="carte-carte"></div>
+        </section>
+    </div>
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/js/lib/leaflet/leaflet.css" />
+}
+@section Scripts {
+    <script src="~/js/lib/leaflet/leaflet.js"></script>
+    @if (Model.Logement != null)
+    {
+        <script>
+            window.ficheLogement('#carte-logement', '@Model.IdCommune', '@Model.Logement.idfokontany',
+                @(Model.Logement.longitude?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null"),
+                @(Model.Logement.latitude?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null"));
+        </script>
+    }
+}

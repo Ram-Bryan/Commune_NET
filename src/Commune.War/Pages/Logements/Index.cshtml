@@ -1,0 +1,33 @@
+@page "/logements"
+@model Commune.War.Pages.Logements.IndexModel
+@{
+    ViewData["Title"] = "Logements";
+}
+<section class="carte">
+    <header class="carte__entete">
+        <h2>Logements</h2>
+        <span class="carte__sous-titre">@Model.Lignes.Count logement(s)</span>
+    </header>
+    @if (Model.Lignes.Count == 0)
+    {
+        <p class="vide">Aucun logement enregistré.</p>
+    }
+    else
+    {
+        <table class="tableau tableau--cliquable">
+            <thead><tr><th>Nom</th><th>Fokontany</th><th>Commune</th><th class="nombre">Résidents</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var ligne in Model.Lignes)
+            {
+                <tr onclick="window.location='/logements/fiche?id=@ligne.id'">
+                    <td><a href="/logements/fiche?id=@ligne.id">@ligne.nom</a></td>
+                    <td>@ligne.fokontanylib</td>
+                    <td>@ligne.communelib</td>
+                    <td class="nombre">@ligne.nbresidents</td>
+                    <td class="actions"><a class="bouton bouton--discret" href="/logements/saisie?id=@ligne.id">Modifier</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</section>

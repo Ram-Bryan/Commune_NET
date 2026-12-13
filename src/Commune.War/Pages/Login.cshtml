@@ -1,0 +1,33 @@
+@page "/login"
+@model Commune.War.Pages.LoginModel
+@{
+    ViewData["Title"] = "Connexion";
+}
+<section class="connexion">
+    <div class="connexion__panneau">
+        <div class="connexion__marque">
+            <span class="marque__sceau marque__sceau--grand">C</span>
+            <div>
+                <h1>Commune</h1>
+                <p>Back-office de l'état civil et des résidents</p>
+            </div>
+        </div>
+        <form method="post" class="formulaire formulaire--connexion">
+            @if (!string.IsNullOrWhiteSpace(Model.Erreur))
+            {
+                <div class="alerte alerte--erreur">@Model.Erreur</div>
+            }
+            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+            <div class="champ">
+                <label for="login">Identifiant</label>
+                <input id="login" name="Login" value="@Model.Login" autocomplete="username" autofocus required />
+            </div>
+            <div class="champ">
+                <label for="password">Mot de passe</label>
+                <input id="password" name="Password" type="password" autocomplete="current-password" required />
+            </div>
+            <button class="bouton bouton--principal bouton--large" type="submit">Se connecter</button>
+            <p class="connexion__aide">Compte de démonstration : <code>admin</code> / <code>paop</code></p>
+        </form>
+    </div>
+</section>

@@ -1,0 +1,38 @@
+using System.Data.Common;
+using ApjCore.Bean;
+
+namespace commune;
+
+public sealed class Logement : ClassMAPTable
+{
+    public string id { get; set; }
+    public string idfokontany { get; set; }
+    public string nom { get; set; }
+    public double? longitude { get; set; }
+    public double? latitude { get; set; }
+
+    public Logement() { setNomTable("logement"); }
+
+    public override string getTuppleID() => id;
+    public override string getAttributIDName() => "id";
+
+    public override void construirePK(DbConnection connection)
+    {
+        preparePk("LOG", "getseq_logement");
+        id = makePK(connection);
+    }
+
+    public override string[] getMotCles() => new[] { "nom" };
+    public override string[] getValMotCles() => new[] { "nom" };
+
+    public string getId() => id;
+    public void setId(string value) => id = value;
+    public string getIdfokontany() => idfokontany;
+    public void setIdfokontany(string value) => idfokontany = value;
+    public string getNom() => nom;
+    public void setNom(string value) => nom = value;
+    public double? getLongitude() => longitude;
+    public void setLongitude(double? value) => longitude = value;
+    public double? getLatitude() => latitude;
+    public void setLatitude(double? value) => latitude = value;
+}

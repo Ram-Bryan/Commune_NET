@@ -1,0 +1,66 @@
+@page "/communes/fiche"
+@model Commune.War.Pages.Communes.FicheModel
+@{
+    ViewData["Title"] = Model.Commune?.nom ?? "Commune";
+}
+@if (Model.Commune == null)
+{
+    <div class="alerte alerte--erreur">Commune introuvable.</div>
+}
+else
+{
+    <div class="fiche-entete">
+        <div>
+            <p class="fiche-entete__surtitre">Commune</p>
+            <h2>@Model.Commune.nom</h2>
+            <p class="fiche-entete__meta">@Model.Fokontanys.Count fokontany · @(string.IsNullOrWhiteSpace(Model.GeoJson) ? "sans géométrie" : "géométrie renseignée")</p>
+        </div>
+        <div class="fiche-entete__actions">
+            <a class="bouton bouton--principal" href="/communes/saisie?id=@Model.Commune.id">Modifier</a>
+            <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Supprimer cette commune ?');">
+                <input type="hidden" name="id" value="@Model.Commune.id" />
+                <button class="bouton bouton--danger" type="submit">Supprimer</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="grille-deux">
+        <section class="carte">
+            <header class="carte__entete"><h2>Fokontany</h2></header>
+            @if (Model.Fokontanys.Count == 0)
+            {
+                <p class="vide">Aucun fokontany rattaché.</p>
+            }
+            else
+            {
+                <table class="tableau tableau--cliquable">
+                    <thead><tr><th>Nom</th><th>Géométrie</th></tr></thead>
+                    <tbody>
+                    @foreach (var fokontany in Model.Fokontanys)
+                    {
+                        <tr onclick="window.location='/fokontany/fiche?id=@fokontany.id'">
+                            <td><a href="/fokontany/fiche?id=@fokontany.id">@fokontany.nom</a></td>
+                            <td>@(fokontany.ageo == 1 ? "Polygone" : "—")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </section>
+        <section class="carte">
+            <header class="carte__entete"><h2>Situation</h2></header>
+            <div id="carte-commune" class="carte-carte"></div>
+        </section>
+    </div>
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/js/lib/leaflet/leaflet.css" />
+}
+@section Scripts {
+    <script src="~/js/lib/leaflet/leaflet.js"></script>
+    @if (Model.Commune != null)
+    {
+        <script>window.ficheCommune('#carte-commune', '@Model.Commune.id');</script>
+    }
+}

@@ -186,8 +186,30 @@ LEFT JOIN LOGEMENT l ON l.id = r.idlogement
 LEFT JOIN FOKONTANY f ON f.id = l.idfokontany
 LEFT JOIN COMMUNE c ON c.id = f.idcommune;
 
+CREATE OR REPLACE VIEW COMMUNE_LIB AS
+SELECT c.id, c.nom
+FROM COMMUNE c;
+
+CREATE OR REPLACE VIEW FOKONTANY_LIB AS
+SELECT f.id, f.idcommune, f.nom, c.nom AS communelib
+FROM FOKONTANY f JOIN COMMUNE c ON c.id = f.idcommune;
+
+CREATE OR REPLACE VIEW LOGEMENT_LIB AS
+SELECT l.id, l.idfokontany, l.nom, l.longitude, l.latitude,
+       f.nom AS fokontanylib, f.idcommune, c.nom AS communelib
+FROM LOGEMENT l
+JOIN FOKONTANY f ON f.id = l.idfokontany
+JOIN COMMUNE c ON c.id = f.idcommune;
+
 CREATE OR REPLACE VIEW ACTE_LIB AS
-SELECT a.*, t.nom AS typeactelib, c.nom AS communelib, d.nom || ' ' || d.prenom AS demandeurib
+SELECT a.*, t.nom AS typeactelib, c.nom AS communelib,
+       d.nom || ' ' || d.prenom AS demandeurlib,
+       CASE a.etat
+         WHEN 1  THEN 'Créé'
+         WHEN 11 THEN 'Visé'
+         WHEN 0  THEN 'Annulé'
+         ELSE 'État ' || a.etat
+       END AS etatlib
 FROM ACTE a JOIN TYPE_ACTE t ON t.id = a.idtypeacte
 JOIN COMMUNE c ON c.id = a.idcommune
 JOIN PERSONNE d ON d.id = a.iddemandeur;

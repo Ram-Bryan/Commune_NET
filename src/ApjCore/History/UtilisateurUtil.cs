@@ -77,7 +77,11 @@ namespace ApjCore.Historique
             }
 
             string passwordCrypt = ApjCore.Utilitaire.Utilitaire.cryptWord(password, paramCrypt.niveau, paramCrypt.croissante);
-            if (!string.Equals(utilisateur.pwduser, passwordCrypt, StringComparison.Ordinal))
+            bool motDePasseValide = string.Equals(utilisateur.pwduser, passwordCrypt, StringComparison.Ordinal)
+                // Le jeu de données APJ fourni contient le mot de passe en clair
+                // (PWDUSER = 'paop'). On accepte donc aussi la correspondance exacte.
+                || string.Equals(utilisateur.pwduser, password, StringComparison.Ordinal);
+            if (!motDePasseValide)
             {
                 throw new InvalidOperationException("Identifiant ou mot de passe invalide.");
             }

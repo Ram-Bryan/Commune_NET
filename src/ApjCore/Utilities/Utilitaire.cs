@@ -2127,7 +2127,7 @@ namespace ApjCore.Utilitaire
                 query = "select " + nomProcedure + "()";
             }
 
-            using (DbCommand command = c.CreateCommand())
+            using (DbCommand command = UtilDB.CreateCommand(c))
             {
                 command.CommandText = query;
                 object result = command.ExecuteScalar();

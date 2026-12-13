@@ -1,0 +1,52 @@
+@page "/fokontany/saisie"
+@model Commune.War.Pages.Fokontany.SaisieModel
+@{
+    ViewData["Title"] = Model.EstModification ? "Modifier un fokontany" : "Nouveau fokontany";
+}
+<div class="grille-deux grille-deux--formulaire">
+    <section class="carte">
+        <header class="carte__entete"><h2>@ViewData["Title"]</h2></header>
+        @if (!string.IsNullOrWhiteSpace(Model.Erreur))
+        {
+            <div class="alerte alerte--erreur">@Model.Erreur</div>
+        }
+        <form method="post" class="formulaire">
+            <input type="hidden" asp-for="Id" />
+            <div class="champ">
+                <label asp-for="Idcommune">Commune</label>
+                <select asp-for="Idcommune" required>
+                    <option value="">— Choisir —</option>
+                    @foreach (var communeOption in Model.Communes)
+                    {
+                        <option value="@communeOption.id" selected="@(communeOption.id == Model.Idcommune ? "selected" : null)">@communeOption.nom</option>
+                    }
+                </select>
+            </div>
+            <div class="champ">
+                <label asp-for="Nom">Nom du fokontany</label>
+                <input asp-for="Nom" required />
+            </div>
+            <div class="champ">
+                <label asp-for="GeoJson">Géométrie GeoJSON (Polygon ou MultiPolygon)</label>
+                <textarea asp-for="GeoJson" rows="8" class="mono"></textarea>
+                <small>Facultatif. Coordonnées [longitude, latitude], anneau fermé.</small>
+            </div>
+            <div class="formulaire__actions">
+                <button class="bouton bouton--principal" type="submit">Enregistrer</button>
+                <a class="bouton bouton--discret" href="@(Model.EstModification ? $"/fokontany/fiche?id={Model.Id}" : "/fokontany")">Annuler</a>
+            </div>
+        </form>
+    </section>
+    <section class="carte">
+        <header class="carte__entete"><h2>Aperçu</h2></header>
+        <div id="apercu-carte" class="carte-carte"></div>
+    </section>
+</div>
+
+@section Styles {
+    <link rel="stylesheet" href="~/js/lib/leaflet/leaflet.css" />
+}
+@section Scripts {
+    <script src="~/js/lib/leaflet/leaflet.js"></script>
+    <script>window.communePreview('#apercu-carte', '#GeoJson');</script>
+}

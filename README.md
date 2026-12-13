@@ -1,41 +1,96 @@
 # Commune
 
-Blank C# project skeleton using the APJ framework.
+Back-office de gestion de l'état civil et des résidents d'une commune (commune →
+fokontany → logement → personne), construit avec le framework APJ porté en C#,
+ASP.NET Core Razor Pages et Oracle.
+
+La spécification complète se trouve dans [`docs/projet.md`](docs/projet.md).
+
+## Prérequis
+
+- .NET 10 (SDK `net10.0`)
+- Oracle 11g (conteneur Docker), accessible en SQL*Net
+- Leaflet 1.9.4 déjà présent dans `src/Commune.War/wwwroot/js/lib/leaflet/`
+  (fichiers servis localement, aucune installation réseau au démarrage)
 
 ## Structure
 
-- `src/ApjCore/`: copy the APJ C# framework source here manually.
-- `src/Commune.Ejb/`: project entities and business logic.
-- `src/Commune.War/`: ASP.NET Core Razor Pages application.
-- `sql/Commune.sql`: SQL*Plus entry point for schema and seed scripts.
-- `sql/data/001-schema.sql`: project database schema.
-- `sql/data/002-seed.sql`: project-specific initial data.
+- `src/ApjCore/` : framework APJ (entités, historique, utilitaires).
+- `src/Commune.Ejb/` : entités métier (`Models/`), accès données (`Data/`) et
+  services (`Services/` : `GeoService`, `ReferenceService`, `PersonneService`,
+  `ActeService`, `DashboardService`).
+- `src/Commune.War/` : application web Razor Pages (`Pages/`, `wwwroot/`).
+- `data/init.sql` : création de l'utilisateur Oracle et de ses droits.
+- `data/apj.sql` : schéma partagé du framework APJ.
+- `data/schema.sql` : schéma du projet (tables, vues, séquences, fonctions).
+- `data/seed.sql` : jeu de données de démonstration.
+- `data/drop.sql` : suppression complète des objets du projet.
 
-Copy APJ sources into `src/ApjCore/` and add EJB classes to `src/Commune.Ejb/`.
-Run the APJ database bootstrap first, then execute `sql/Commune.sql`.
+## Base de données
 
-## Oracle connection string
+Les scripts sont prévus pour Oracle 11g (pas de syntaxe 12c+).
 
-The web project reads `APJ_ORACLE_CONNECTION_STRING` first, then
-`ConnectionStrings:Oracle`. For local development, set it in the shell.
-Do not commit passwords or connection strings.
+1. Se connecter en administrateur et créer l'utilisateur :
+
+   ```bash
+   sqlplus sys/<motdepasse>@localhost:1521/EE.oracle.docker as sysdba @data/init.sql
+   ```
+
+2. Se connecter avec l'utilisateur applicatif (`commune` / `Commune123` par
+   défaut) et exécuter, dans cet ordre :
+
+   ```bash
+   sqlplus commune/Commune123@localhost:1521/EE.oracle.docker @data/apj.sql
+   sqlplus commune/Commune123@localhost:1521/EE.oracle.docker @data/schema.sql
+   sqlplus commune/Commune123@localhost:1521/EE.oracle.docker @data/seed.sql
+   ```
+
+   `data/apj.sql` contient le schéma APJ partagé et `data/seed.sql` les données
+   de démonstration. Les séquences sont créées par `data/schema.sql` ; les
+   identifiants générés par l'application ont la forme `PRÉFIXE` + 6 chiffres
+   (par exemple `ACT000001`).
+
+Pour repartir de zéro, exécuter `data/drop.sql` puis rejouer les scripts.
+
+## Configuration
+
+L'application lit d'abord la variable d'environnement
+`APJ_ORACLE_CONNECTION_STRING`, puis `ConnectionStrings:Oracle` dans
+`appsettings.json`.
 
 ```bash
-export APJ_ORACLE_CONNECTION_STRING='User Id=...;Password=...;Data Source=host:1521/service'
-dotnet run --project src/Commune.War/Commune.War.csproj
+export APJ_ORACLE_CONNECTION_STRING='User Id=commune;Password=Commune123;Data Source=localhost:1521/EE.oracle.docker'
 ```
 
-Alternatively, place `ConnectionStrings:Oracle` in an untracked
-`appsettings.Development.json`. For GitHub Actions, add a secret named
-`APJ_ORACLE_CONNECTION_STRING`.
+La valeur par défaut de `src/Commune.War/appsettings.json` cible le conteneur
+local `localhost:1521/EE.oracle.docker`. Ne pas committer de identifiants
+réels : préférer la variable d'environnement ou un
+`appsettings.Development.json` non suivi par Git.
 
-## Build
-
-After copying the APJ framework sources:
+## Démarrage
 
 ```bash
 dotnet restore Commune.sln
 dotnet build Commune.sln
+dotnet run --project src/Commune.War/Commune.War.csproj
 ```
 
-Merge any additional package references required by the APJ version you copy.
+L'application écoute ensuite sur l'URL indiquée par Kestrel (par défaut
+`http://localhost:5000`). Se connecter avec le compte de démonstration fourni
+par `data/apj.sql` :
+
+- identifiant : `admin`
+- mot de passe : `paop`
+
+## Fonctionnalités
+
+- Tableau de bord : recettes entre deux dates et classement des communes.
+- Géographie : création, modification et suppression des communes, fokontany et
+  logements, avec géométrie GeoJSON (CLOB) et coordonnées.
+- Personnes : liste filtrable, saisie, fiche complète (résidence actuelle et
+  carte, historique des actes et demandes, historique des logements, famille).
+- Actes : neuf types payants, création puis visa transactionnel (les effets sur
+  les données ne s'appliquent qu'au visa), fiche et suppression tant que l'acte
+  n'est pas visé.
+- Carte : communes et fokontany avec surlignage au survol et au clic, tuiles
+  OpenStreetMap chargées en ligne avec attribution.

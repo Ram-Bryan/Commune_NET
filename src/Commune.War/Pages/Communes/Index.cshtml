@@ -1,0 +1,34 @@
+@page "/communes"
+@model Commune.War.Pages.Communes.IndexModel
+@{
+    ViewData["Title"] = "Communes";
+}
+<section class="carte">
+    <header class="carte__entete">
+        <h2>Communes</h2>
+        <span class="carte__sous-titre">@Model.Lignes.Count commune(s)</span>
+    </header>
+    @if (Model.Lignes.Count == 0)
+    {
+        <p class="vide">Aucune commune enregistrée.</p>
+    }
+    else
+    {
+        <table class="tableau tableau--cliquable">
+            <thead>
+                <tr><th>Nom</th><th class="nombre">Fokontany</th><th>Géométrie</th><th></th></tr>
+            </thead>
+            <tbody>
+            @foreach (var ligne in Model.Lignes)
+            {
+                <tr onclick="window.location='/communes/fiche?id=@ligne.id'">
+                    <td><a href="/communes/fiche?id=@ligne.id">@ligne.nom</a></td>
+                    <td class="nombre">@ligne.nbfokontany</td>
+                    <td>@(ligne.ageo == 1 ? "Polygone" : "—")</td>
+                    <td class="actions"><a class="bouton bouton--discret" href="/communes/saisie?id=@ligne.id">Modifier</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</section>
