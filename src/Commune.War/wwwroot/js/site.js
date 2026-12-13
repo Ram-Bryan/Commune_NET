@@ -28,6 +28,7 @@
             function choisir(option) {
                 champ.value = option.valeur || "";
                 valeurCachee.value = option.id || "";
+                valeurCachee.dispatchEvent(new Event("change", { bubbles: true }));
                 const champsCibles = (champ.dataset.champRetourMapping || "").split(";");
                 const valeursRetour = (option.retour || "").split(";");
                 champsCibles.forEach(function (nom, index) {
@@ -54,6 +55,7 @@
 
             champ.addEventListener("input", function () {
                 valeurCachee.value = "";
+                valeurCachee.dispatchEvent(new Event("change", { bubbles: true }));
                 const texte = champ.value.trim();
                 if (!texte) {
                     fermer();

@@ -4,13 +4,14 @@
 @using System.Data.Common
 @using System.Reflection
 @using ApjCore.Affichage
+@using ApjCore.Utilitaire
 @using commune
 @using user
-{
-    Dictionary<string, string> request = Context.Request.Query.ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
-    if (Context.Request.HasFormContentType)
+@{
+    Dictionary<string, string> request = HttpContext.Request.Query.ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+    if (HttpContext.Request.HasFormContentType)
     {
-        foreach (var item in Context.Request.Form)
+        foreach (var item in HttpContext.Request.Form)
             if (!request.ContainsKey(item.Key)) request[item.Key] = item.Value.ToString();
     }
     string Get(string name) => request.TryGetValue(name, out string value) ? value : string.Empty;
@@ -26,7 +27,7 @@
             connection = database.GetConn();
             if (connection == null) throw new InvalidOperationException("Connexion Oracle indisponible.");
             database.commitOFF();
-            UserEJBBean userEJB = UserEJBBean.fromClaims(Context.User, connection);
+            UserEJBBean userEJB = UserEJBBean.fromClaims(HttpContext.User, connection);
 
             string nomtable = Get("nomtable");
             string typeBoutton = Get("type");
@@ -37,7 +38,7 @@
             string id = Get("id");
             string idmere = Get("idmere");
             string tempRajout = Get("rajoutLien");
-            string[] tId = ReadValues(Context.Request, "ids");
+            string[] tId = ReadValues(HttpContext.Request, "ids");
             int nbLine = int.TryParse(Get("nombreLigne"), out int parsedLigne) ? parsedLigne : 10;
             if (nbLine <= 0) nbLine = 10;
             if (string.IsNullOrWhiteSpace(typeBoutton)) typeBoutton = "3";
@@ -76,9 +77,10 @@
                 case "insert":
                 {
                     string typeFixe = Get("typefixe");
+                    if (string.IsNullOrWhiteSpace(typeFixe)) typeFixe = Get("idtypeacte");
                     if (!string.IsNullOrWhiteSpace(typeFixe))
                     {
-                        if (!Acte.TypeSaisieConnu(typeFixe))
+                            if (TypeActe.Get(connection, typeFixe) == null)
                             throw new InvalidOperationException("Type d'acte inconnu.");
                         request["idtypeacte"] = typeFixe;
                     }
@@ -99,7 +101,7 @@
 
                     ClassMAPTable created;
                     if (Get("epouxexterieur") == "1"
-                        && string.Equals(typeFixe, ConstanteCommune.TypeMariage, StringComparison.OrdinalIgnoreCase))
+                        && Acte.EstOperation(connection, typeFixe, "MARIAGE"))
                     {
                         if (mereValue is not Acte acteMariage || filles.Length != 1)
                             throw new InvalidOperationException("Pour un mariage extérieur, sélectionnez uniquement l'époux résident.");
@@ -132,9 +134,10 @@
                 case "interview":
                 {
                     string typeFixe = Get("typefixe");
+                    if (string.IsNullOrWhiteSpace(typeFixe)) typeFixe = Get("idtypeacte");
                     if (!string.IsNullOrWhiteSpace(typeFixe))
                     {
-                        if (!Acte.TypeSaisieConnu(typeFixe))
+                            if (TypeActe.Get(connection, typeFixe) == null)
                             throw new InvalidOperationException("Type d'acte inconnu.");
                         request["idtypeacte"] = typeFixe;
                     }
@@ -326,12 +329,12 @@
 
             if (!string.IsNullOrWhiteSpace(earlyRedirect))
             {
-                Context.Response.Redirect(earlyRedirect);
+                HttpContext.Response.Redirect(earlyRedirect);
                 return;
             }
 
             string returnUrl = BuildReturnUrl(bute, rajoutLie, val, id);
-            Context.Response.Redirect(returnUrl);
+            HttpContext.Response.Redirect(returnUrl);
             return;
         }
         catch (Exception exception)

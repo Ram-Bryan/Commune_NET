@@ -53,6 +53,16 @@
 }
 .autocomplete-apj__option:last-child { border-bottom: 0; }
 .autocomplete-apj__option:hover, .autocomplete-apj__option:focus { background: var(--vert-clair); }
+.personne-foyer-lie {
+    display: inline-flex;
+    align-items: center;
+    margin-left: .5rem;
+    color: #176b3a;
+    font-size: .78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.personne-foyer-lie[hidden] { display: none; }
 
 * { box-sizing: border-box; }
 

@@ -59,13 +59,28 @@ CREATE TABLE PERSONNE (
 -- 3. CATALOGUE DES ACTES
 --    TYPE_ACTE.ID = code stable : NAISSANCE, DECES, MARIAGE, DIVORCE,
 --    RESIDENCE, CERTIFICATION, LEGALISATION, DEMENAGEMENT, CIN
--- ============================================================================
 CREATE TABLE TYPE_ACTE (
-  id                 VARCHAR2(30)  PRIMARY KEY,
-  nom                VARCHAR2(255) NOT NULL,
-  prix               NUMBER(12,2)  DEFAULT 0 NOT NULL,
-  dureevalabilitemo  NUMBER(4),
-  CONSTRAINT TYPEACTE_PRIX_CK CHECK (prix >= 0)
+  id                        VARCHAR2(30)  PRIMARY KEY,
+  nom                       VARCHAR2(255) NOT NULL,
+  operation                 VARCHAR2(30)  NOT NULL,
+  prix                      NUMBER(12,2)  DEFAULT 0 NOT NULL,
+  dureevaliditemois         NUMBER(4),
+  personnesmin              NUMBER(2)     DEFAULT 1 NOT NULL,
+  personnesmax              NUMBER(2),
+  lignesinitiales           NUMBER(2)     DEFAULT 1 NOT NULL,
+  ageminimum                NUMBER(3),
+  dateevenementobligatoire  NUMBER(1)     DEFAULT 0 NOT NULL,
+  logementobligatoire       NUMBER(1)     DEFAULT 0 NOT NULL,
+  ciblepossible             NUMBER(1)     DEFAULT 0 NOT NULL,
+  attestationobligatoire    NUMBER(1)     DEFAULT 0 NOT NULL,
+  CONSTRAINT typeacte_operation_ck CHECK (operation IN
+    ('NAISSANCE','DECES','MARIAGE','DIVORCE','RESIDENCE','CERTIFICATION','LEGALISATION','DEMENAGEMENT','CIN')),
+  CONSTRAINT typeacte_prix_ck  CHECK (prix >= 0),
+  CONSTRAINT typeacte_pers_ck  CHECK (personnesmin >= 1 AND (personnesmax IS NULL OR personnesmax >= personnesmin)
+                                      AND lignesinitiales >= 1),
+  CONSTRAINT typeacte_age_ck   CHECK (ageminimum IS NULL OR ageminimum > 0),
+  CONSTRAINT typeacte_flags_ck CHECK (dateevenementobligatoire IN (0,1) AND logementobligatoire IN (0,1)
+                                      AND ciblepossible IN (0,1) AND attestationobligatoire IN (0,1))
 );
 
 CREATE TABLE TYPE_ACTE_NECESSAIRE (
@@ -80,38 +95,27 @@ CREATE TABLE TYPE_ACTE_NECESSAIRE (
 -- 4. ACTES  (ClassMere → etat + iduser)
 -- ============================================================================
 CREATE TABLE ACTE (
-  id                 VARCHAR2(50)  PRIMARY KEY,
-  idtypeacte         VARCHAR2(30)  NOT NULL REFERENCES TYPE_ACTE(id),
-  idcommune          VARCHAR2(50)  NOT NULL REFERENCES COMMUNE(id),
-  iddemandeur        VARCHAR2(50)  NOT NULL REFERENCES PERSONNE(id),
-  dateacte           DATE          NOT NULL,
-  dateevenement      DATE,
-  idlogement         VARCHAR2(50)  REFERENCES LOGEMENT(id),
-  montant            NUMBER(12,2)  DEFAULT 0 NOT NULL,
-  etat               NUMBER(2)     DEFAULT 1 NOT NULL,
-  iduser             VARCHAR2(50)  DEFAULT '0',
-  dateexpiration     DATE,
-  idacteprecedent    VARCHAR2(50)  REFERENCES ACTE(id),
-  designation        VARCHAR2(255),
-  originalpresente   NUMBER(1),
-  copiepresentee     NUMBER(1),
-  signatairepresent  NUMBER(1),
-  CONSTRAINT ACTE_MONTANT_CK CHECK (montant >= 0),
-  CONSTRAINT ACTE_PREC_CK    CHECK (idacteprecedent IS NULL OR idacteprecedent <> id),
-  CONSTRAINT ACTE_EXPIR_CK   CHECK (dateexpiration IS NULL OR dateexpiration >= dateacte),
-  CONSTRAINT ACTE_EVT_CK     CHECK (dateevenement IS NULL OR dateevenement <= dateacte),
-  CONSTRAINT ACTE_BOOL_CK    CHECK (originalpresente  IN (0,1)
-                                AND copiepresentee    IN (0,1)
-                                AND signatairepresent IN (0,1)),
-  CONSTRAINT ACTE_DECES_CK   CHECK (idtypeacte <> 'DECES' OR dateevenement IS NOT NULL),
-  CONSTRAINT ACTE_DEMEN_CK   CHECK (idtypeacte <> 'DEMENAGEMENT' OR idlogement IS NOT NULL),
-  CONSTRAINT ACTE_DESIG_CK   CHECK (idtypeacte NOT IN ('CERTIFICATION','LEGALISATION')
-                                    OR designation IS NOT NULL),
-  CONSTRAINT ACTE_CERT_CK    CHECK (idtypeacte <> 'CERTIFICATION'
-                                    OR (NVL(originalpresente,0) = 1 AND NVL(copiepresentee,0) = 1)),
-  CONSTRAINT ACTE_LEGAL_CK   CHECK (idtypeacte <> 'LEGALISATION'
-                                    OR NVL(signatairepresent,0) = 1)
+  id               VARCHAR2(50)  PRIMARY KEY,
+  idtypeacte       VARCHAR2(30)  NOT NULL REFERENCES TYPE_ACTE(id),
+  idcommune        VARCHAR2(50)  NOT NULL REFERENCES COMMUNE(id),
+  iddemandeur      VARCHAR2(50)  NOT NULL REFERENCES PERSONNE(id),
+  dateacte         DATE          NOT NULL,
+  dateevenement    DATE,
+  idlogement       VARCHAR2(50)  REFERENCES LOGEMENT(id),
+  montant          NUMBER(12,2)  DEFAULT 0 NOT NULL,
+  etat             NUMBER(2)     DEFAULT 1 NOT NULL,
+  dateexpiration   DATE,
+  idacteprecedent  VARCHAR2(50)  REFERENCES ACTE(id),   -- chaîne de renouvellement (CIN)
+  idactecible      VARCHAR2(50)  REFERENCES ACTE(id),   -- acte certifié ou légalisé
+  designation      VARCHAR2(255),
+  iduser           VARCHAR2(50)  DEFAULT '0',
+  CONSTRAINT acte_montant_ck CHECK (montant >= 0),
+  CONSTRAINT acte_prec_ck    CHECK (idacteprecedent IS NULL OR idacteprecedent <> id),
+  CONSTRAINT acte_cible_ck   CHECK (idactecible IS NULL OR idactecible <> id),
+  CONSTRAINT acte_expir_ck   CHECK (dateexpiration IS NULL OR dateexpiration >= dateacte),
+  CONSTRAINT acte_evt_ck     CHECK (dateevenement IS NULL OR dateevenement <= dateacte)
 );
+CREATE INDEX acte_cible_idx ON ACTE (idactecible);
 
 -- ACTE_PERSONNE  (ClassFille → etat + iduser)
 CREATE TABLE ACTE_PERSONNE (
@@ -284,6 +288,13 @@ JOIN COMMUNE c ON c.id = a.idcommune
 JOIN TYPE_ACTE t ON t.id = a.idtypeacte
 WHERE a.etat = 11
 GROUP BY a.idcommune, c.nom, a.idtypeacte, t.nom, TRUNC(a.dateacte);
+
+CREATE OR REPLACE VIEW ACTE_STATUT AS
+SELECT a.idactecible || ':' || a.idtypeacte AS id,
+       a.idactecible AS idacte, a.idtypeacte, t.nom AS typelib, COUNT(*) AS nb
+FROM acte a JOIN type_acte t ON t.id = a.idtypeacte
+WHERE a.idactecible IS NOT NULL AND a.etat = 11
+GROUP BY a.idactecible, a.idtypeacte, t.nom;
 
 -- ============================================================================
 -- 8. SÉQUENCES + FONCTIONS

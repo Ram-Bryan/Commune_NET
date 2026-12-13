@@ -108,4 +108,21 @@ app.MapGet("/geo/logements", (HttpRequest request) =>
     return Results.Content(GeoJson.Logements(connection, request.Query["idFokontany"]), "application/geo+json", System.Text.Encoding.UTF8);
 }).RequireAuthorization();
 
+app.MapGet("/personnes/famille-liee", (HttpRequest request) =>
+{
+    string idPersonne = request.Query["idPersonne"].ToString();
+    if (string.IsNullOrWhiteSpace(idPersonne)) return Results.BadRequest();
+    using var connection = new UtilDB().GetConn();
+    PersonneLib personne = Personne.GetLib(connection, idPersonne);
+    if (personne == null) return Results.NotFound();
+    List<string> ids = string.IsNullOrWhiteSpace(personne.idlogement)
+        ? new List<string>()
+        : Personne.Famille(connection, idPersonne)
+            .Where(membre => !membre.datedeces.HasValue && membre.idlogement == personne.idlogement)
+            .Select(membre => membre.idmembre)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    return Results.Json(ids);
+}).RequireAuthorization();
+
 app.Run();

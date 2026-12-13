@@ -12,7 +12,7 @@
     fiche.getChamp("montant")?.setLibelle("Montant");
     fiche.getChamp("dateexpiration")?.setLibelle("Date d'expiration");
     string id = fiche.getBase().getTuppleID();
-    bool cree = fiche.getBase() is Acte acte && acte.etat == ConstanteCommune.EtatCree;
+    bool cree = fiche.getBase() is Acte acte && acte.etat == ApjCore.Constante.ConstanteEtat.getEtatCreer();
     ViewData["Title"] = fiche.getTitre();
 }
 <div class="content-wrapper"><h1 class="box-title">@fiche.getTitre()</h1><div class="row m-0"><div class="col-md-3"></div><div class="col-md-6"><div class="box-fiche"><div class="box"><div class="box-body">

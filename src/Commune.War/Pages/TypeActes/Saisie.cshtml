@@ -10,8 +10,14 @@
     pi.getFormu().getChamp("id")?.setLibelle("Code");
     pi.getFormu().getChamp("id")?.setAutre("readonly");
     pi.getFormu().getChamp("nom")?.setLibelle("Nom");
+    pi.getFormu().getChamp("operation")?.setLibelle("Clé d'opération métier");
     pi.getFormu().getChamp("prix")?.setLibelle("Prix");
     pi.getFormu().getChamp("dureevalabilitemo")?.setLibelle("Durée de validité (mois, facultative)");
+    pi.getFormu().getChamp("nombrepersonnes")?.setLibelle("Nombre de personnes (0 pour une liste variable)");
+    pi.getFormu().getChamp("lignesinitiales")?.setLibelle("Lignes initiales du formulaire");
+    pi.getFormu().getChamp("ageminimum")?.setLibelle("Âge minimum (facultatif)");
+    foreach (string champ in new[] { "dateevenementobligatoire", "logementobligatoire", "designationobligatoire", "originalobligatoire", "copieobligatoire", "signataireobligatoire" })
+        pi.getFormu().getChamp(champ)?.setLibelle(champ);
     pi.preparerDataFormu();
     pi.getFormu().makeHtmlInsertTabIndex();
     bool modification = string.Equals(Request.Query["acte"], "update", StringComparison.OrdinalIgnoreCase);

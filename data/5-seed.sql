@@ -12,15 +12,15 @@ INSERT INTO SEXE (id, libelle) VALUES ('SEX_F', 'Féminin');
 -- ----------------------------------------------------------------------------
 -- 2. TYPE_ACTE (9 codes stables)
 -- ----------------------------------------------------------------------------
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo) VALUES ('NAISSANCE',     'Acte de naissance',           5000,  NULL);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo) VALUES ('DECES',        'Acte de décès',               5000,  NULL);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo) VALUES ('MARIAGE',      'Acte de mariage',            10000,  NULL);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo) VALUES ('DIVORCE',      'Acte de divorce',            10000,  NULL);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo) VALUES ('RESIDENCE',    'Certificat de résidence',      2000,  NULL);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo) VALUES ('CERTIFICATION','Certification',                 3000,  NULL);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo) VALUES ('LEGALISATION', 'Légalisation',                 3000,  NULL);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo) VALUES ('DEMENAGEMENT', 'Acte de déménagement',         5000,  NULL);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo) VALUES ('CIN',          'Carte d''identité nationale', 10000, 120);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('NAISSANCE',     'Acte de naissance',           5000, NULL, 'NAISSANCE',     1, 1, NULL, 0, 0, 0, 0, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('DECES',         'Acte de décès',               5000, NULL, 'DECES',         1, 1, NULL, 1, 0, 0, 0, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('MARIAGE',       'Acte de mariage',            10000, NULL, 'MARIAGE',       2, 2, 18,   0, 0, 0, 0, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('DIVORCE',       'Acte de divorce',            10000, NULL, 'DIVORCE',       2, 2, NULL, 0, 0, 0, 0, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('RESIDENCE',     'Certificat de résidence',     2000, NULL, 'RESIDENCE',     1, 1, NULL, 0, 0, 0, 0, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('CERTIFICATION', 'Certification',               3000, NULL, 'CERTIFICATION', 1, 1, NULL, 0, 0, 1, 1, 1, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('LEGALISATION',  'Légalisation',                3000, NULL, 'LEGALISATION',  1, 1, NULL, 0, 0, 1, 0, 0, 1);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('DEMENAGEMENT',  'Acte de déménagement',        5000, NULL, 'DEMENAGEMENT',  0, 10, NULL, 0, 1, 0, 0, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('CIN',           'Carte d''identité nationale', 10000, 120, 'CIN',            1, 1, 18,   0, 0, 0, 0, 0, 0);
 
 -- ----------------------------------------------------------------------------
 -- 3. COMMUNE (5) — polygones rectangulaires simples, coordonnées [lon, lat]
@@ -289,6 +289,9 @@ INSERT INTO MENUDYNAMIQUE (ID, LIBELLE, ICONE, HREF, RANG, NIVEAU, ID_PERE)
 VALUES ('MNDNCOMM06', 'Tableau de bord', 'bar-chart', '/module.jsp?but=/Pages/Index.cshtml', 6, 2, 'MNDNCOMM');
 INSERT INTO MENUDYNAMIQUE (ID, LIBELLE, ICONE, HREF, RANG, NIVEAU, ID_PERE)
 VALUES ('MNDNCOMM0601', 'Carte', 'map', '/module.jsp?but=/Pages/Carte.cshtml', 1, 3, 'MNDNCOMM06');
+
+INSERT INTO MENUDYNAMIQUE (ID, LIBELLE, ICONE, HREF, RANG, NIVEAU, ID_PERE)
+VALUES ('MNDNCOMM07', 'Types d''acte', 'list', '/module.jsp?but=/Pages/TypeActes/Index.cshtml', 7, 2, 'MNDNCOMM');
 
 INSERT INTO USERMENU (ID, REFUSER, IDMENU, IDROLE, CODESERVICE, CODEDIR, INTERDIT)
 SELECT 'UMECOMM_' || ID, '*', ID, NULL, NULL, NULL, 0

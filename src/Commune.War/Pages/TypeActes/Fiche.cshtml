@@ -7,8 +7,12 @@
     pc.setTitre("Fiche type d'acte");
     pc.getChamp("id")?.setLibelle("Code");
     pc.getChamp("nom")?.setLibelle("Nom");
+    pc.getChamp("operation")?.setLibelle("Opération");
     pc.getChamp("prix")?.setLibelle("Prix");
     pc.getChamp("dureevalabilitemo")?.setLibelle("Durée de validité (mois)");
+    pc.getChamp("nombrepersonnes")?.setLibelle("Nombre de personnes");
+    pc.getChamp("lignesinitiales")?.setLibelle("Lignes initiales");
+    pc.getChamp("ageminimum")?.setLibelle("Âge minimum");
     string id = pc.getBase().getTuppleID();
     ViewData["Title"] = pc.getTitre();
 }
