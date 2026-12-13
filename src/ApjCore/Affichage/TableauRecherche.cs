@@ -91,7 +91,9 @@ namespace ApjCore.Affichage
                             string id = GetLinkValue(row, column);
                             int linkIndex = GetLinkIndex(column);
                             string attribute = attributsLien != null && attributsLien.Length > linkIndex ? attributsLien[linkIndex] : row.getAttributIDName();
-                            output.Append("<a href='").Append(WebUtility.HtmlEncode(liens[linkIndex])).Append("&")
+                            string target = liens[linkIndex] ?? string.Empty;
+                            string separator = target.Contains('?') ? "&" : "?";
+                            output.Append("<a href='").Append(WebUtility.HtmlEncode(target)).Append(separator)
                                 .Append(WebUtility.UrlEncode(attribute)).Append("=").Append(WebUtility.UrlEncode(id)).Append("'>")
                                 .Append(WebUtility.HtmlEncode(value)).Append("</a>");
                         }

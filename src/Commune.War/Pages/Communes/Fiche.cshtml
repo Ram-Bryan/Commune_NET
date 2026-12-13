@@ -23,8 +23,15 @@
                 @Html.Raw(fiche.getHtml())
                 <br />
                 <div class="box-footer">
-                    <a class="btn btn-danger pull-left" href="/communes">Retour</a>
+                    <a class="btn btn-secondary pull-left" href="/communes">Retour</a>
                     <a class="btn btn-secondary pull-right" style="margin-right:10px" href="/communes/saisie?id=@id&acte=update">Modifier</a>
+                    <form method="post" action="/apresTarif.cshtml" class="pull-right">
+                        <input type="hidden" name="acte" value="delete" />
+                        <input type="hidden" name="classe" value="commune.Commune" />
+                        <input type="hidden" name="id" value="@id" />
+                        <input type="hidden" name="bute" value="/communes" />
+                        <button class="btn btn-danger" type="submit">Supprimer</button>
+                    </form>
                 </div>
                 <br />
             </div></div></div>

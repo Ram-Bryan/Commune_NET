@@ -20,6 +20,14 @@ public sealed class Fokontany : ClassMAPTable
         id = makePK(connection);
     }
 
+    public override void controlerDelete(DbConnection connection)
+    {
+        int references = Convert.ToInt32(Data.Db.Scalar(connection,
+            "SELECT COUNT(*) FROM logement WHERE idfokontany = ?", id) ?? 0);
+        if (references > 0)
+            throw new InvalidOperationException("Suppression impossible : le fokontany contient des logements.");
+    }
+
     public override string[] getMotCles() => new[] { "nom" };
     public override string[] getValMotCles() => new[] { "nom" };
 

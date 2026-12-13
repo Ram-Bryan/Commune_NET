@@ -19,6 +19,14 @@ public sealed class Commune : ClassMAPTable
         id = makePK(connection);
     }
 
+    public override void controlerDelete(DbConnection connection)
+    {
+        int references = Convert.ToInt32(Data.Db.Scalar(connection,
+            "SELECT COUNT(*) FROM fokontany WHERE idcommune = ?", id) ?? 0);
+        if (references > 0)
+            throw new InvalidOperationException("Suppression impossible : la commune contient des fokontany.");
+    }
+
     public override string[] getMotCles() => new[] { "nom" };
     public override string[] getValMotCles() => new[] { "nom" };
 

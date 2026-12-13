@@ -13,6 +13,7 @@ DROP VIEW LOGEMENT_LIB;
 DROP VIEW FOKONTANY_LIB;
 DROP VIEW COMMUNE_LIB;
 DROP VIEW RECETTE_ACTE;
+DROP VIEW DASHBOARD_LIB;
 
 -- ============================================================================
 -- 2. INDEX CUSTOM (les index PK sont supprimés avec les tables)

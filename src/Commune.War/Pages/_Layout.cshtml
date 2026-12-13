@@ -29,7 +29,7 @@
             Console.Error.WriteLine("Unable to load Commune menu: " + exception.Message);
         }
     }
-    MenuDynamique[] rootMenus = menuEntries.Where(item => item.niveau == 1 && item.id_pere == null)
+    MenuDynamique[] rootMenus = menuEntries.Where(item => item.niveau == 1 && string.IsNullOrWhiteSpace(item.id_pere))
         .OrderBy(item => item.rang).ToArray();
 }
 <!DOCTYPE html>
@@ -107,7 +107,7 @@
                 link.InnerHtml.Append(item.libelle ?? string.Empty);
                 if (string.Equals(item.id, currentMenu, StringComparison.OrdinalIgnoreCase))
                 {
-                    link.AddCssClass("active");
+                    link.AddCssClass("actif");
                     link.Attributes["aria-current"] = "page";
                 }
                 listItem.InnerHtml.AppendHtml(link);

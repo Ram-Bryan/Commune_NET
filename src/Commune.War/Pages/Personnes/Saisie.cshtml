@@ -23,6 +23,6 @@
 <section class="page-heading"><div><h1>@pi.getTitre()</h1></div></section>
 <form class="form-shell" method="post" action="/apresTarif.cshtml">
     <input type="hidden" name="acte" value="insert" /><input type="hidden" name="classe" value="commune.Personne" />
-    <input type="hidden" name="bute" value="/personnes/fiche" />
+    <input type="hidden" name="bute" value="/personnes/fiche?id={id}" />
     @Html.Raw(pi.getFormu().getHtmlInsert())
 </form>

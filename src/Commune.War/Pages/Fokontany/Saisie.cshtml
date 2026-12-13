@@ -1,4 +1,5 @@
 @page "/fokontany/saisie"
+@using ApjCore.Utilitaire
 @{
     var request = Request.Query.ToDictionary(
         item => item.Key,
@@ -10,7 +11,13 @@
     pi.setTitre("Saisie d'un fokontany");
     pi.getFormu().getChamp("nom")?.setLibelle("Nom");
     pi.getFormu().getChamp("idcommune")?.setLibelle("Commune");
-    pi.getFormu().getChamp("geojson")?.setLibelle("Géométrie GeoJSON");
+    string geojson = string.Empty;
+    if (string.Equals(request.GetValueOrDefault("acte"), "update", StringComparison.OrdinalIgnoreCase)
+        && !string.IsNullOrWhiteSpace(request.GetValueOrDefault("id")))
+    {
+        using var connection = new UtilDB().GetConn();
+        geojson = commune.GeoJson.ReadGeometry(connection, "fokontany", request["id"]) ?? string.Empty;
+    }
 
     pi.preparerDataFormu();
     pi.getFormu().makeHtmlInsertTabIndex();
@@ -20,4 +27,7 @@
     <input type="hidden" name="acte" value="insert" /><input type="hidden" name="classe" value="commune.Fokontany" />
     <input type="hidden" name="bute" value="/fokontany" />
     @Html.Raw(pi.getFormu().getHtmlInsert())
+    <label class="champ" for="geojson">Géométrie GeoJSON (Polygon ou MultiPolygon)
+        <textarea id="geojson" name="geojson" rows="7" spellcheck="false">@geojson</textarea>
+    </label>
 </form>

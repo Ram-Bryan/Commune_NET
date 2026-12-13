@@ -19,10 +19,10 @@ La spécification complète se trouve dans [`docs/projet.md`](docs/projet.md).
 - `src/Commune.Ejb/` : entités métier et règles APJ dans `Models/`, accès base
   partagé dans `Data/`, utilisateurs et contrôles APJ dans `User/`.
 - `src/Commune.War/` : application web Razor Pages (`Pages/`, `wwwroot/`).
-- `data/init.sql` : création de l'utilisateur Oracle et de ses droits.
-- `data/apj.sql` : schéma partagé du framework APJ.
-- `data/schema.sql` : schéma du projet (tables, vues, séquences, fonctions).
-- `data/seed.sql` : jeu de données de démonstration.
+- `data/1-init.sql` : création de l'utilisateur Oracle et de ses droits.
+- `data/2-apj.sql` : schéma partagé du framework APJ.
+- `data/4-schema.sql` : schéma du projet (tables, vues, séquences, fonctions), dont `DASHBOARD_LIB`.
+- `data/5-seed.sql` : données de démonstration et menu dynamique APJ.
 - `data/drop.sql` : suppression complète des objets du projet.
 
 ## Base de données
@@ -32,20 +32,20 @@ Les scripts sont prévus pour Oracle 11g (pas de syntaxe 12c+).
 1. Se connecter en administrateur et créer l'utilisateur :
 
    ```bash
-   sqlplus sys/<motdepasse>@localhost:1521/EE.oracle.docker as sysdba @data/init.sql
+  sqlplus sys/<motdepasse>@localhost:1521/EE.oracle.docker as sysdba @data/1-init.sql
    ```
 
 2. Se connecter avec l'utilisateur applicatif (`commune` / `Commune123` par
    défaut) et exécuter, dans cet ordre :
 
    ```bash
-   sqlplus commune/Commune123@localhost:1521/EE.oracle.docker @data/apj.sql
-   sqlplus commune/Commune123@localhost:1521/EE.oracle.docker @data/schema.sql
-   sqlplus commune/Commune123@localhost:1521/EE.oracle.docker @data/seed.sql
+  sqlplus commune/Commune123@localhost:1521/EE.oracle.docker @data/2-apj.sql
+  sqlplus commune/Commune123@localhost:1521/EE.oracle.docker @data/4-schema.sql
+  sqlplus commune/Commune123@localhost:1521/EE.oracle.docker @data/5-seed.sql
    ```
 
-   `data/apj.sql` contient le schéma APJ partagé et `data/seed.sql` les données
-   de démonstration. Les séquences sont créées par `data/schema.sql` ; les
+  `data/2-apj.sql` contient le schéma APJ partagé et `data/5-seed.sql` les données
+  de démonstration. Les séquences sont créées par `data/4-schema.sql` ; les
    identifiants générés par l'application ont la forme `PRÉFIXE` + 6 chiffres
    (par exemple `ACT000001`).
 
@@ -76,7 +76,7 @@ dotnet run --project src/Commune.War/Commune.War.csproj
 
 L'application écoute ensuite sur l'URL indiquée par Kestrel (par défaut
 `http://localhost:5000`). Se connecter avec le compte de démonstration fourni
-par `data/apj.sql` :
+par `data/2-apj.sql` :
 
 - identifiant : `admin`
 - mot de passe : `paop`

@@ -215,11 +215,25 @@ JOIN COMMUNE c ON c.id = a.idcommune
 JOIN PERSONNE d ON d.id = a.iddemandeur;
 
 CREATE OR REPLACE VIEW RECETTE_ACTE AS
-SELECT a.idcommune, c.nom AS communelib, a.idtypeacte, TRUNC(a.dateacte) AS jour,
+SELECT a.idcommune, c.nom AS communelib, a.idtypeacte, t.nom AS typelib, TRUNC(a.dateacte) AS jour,
        COUNT(*) AS nb, SUM(a.montant) AS montant
 FROM ACTE a JOIN COMMUNE c ON c.id = a.idcommune
+JOIN TYPE_ACTE t ON t.id = a.idtypeacte
 WHERE a.etat = 11
-GROUP BY a.idcommune, c.nom, a.idtypeacte, TRUNC(a.dateacte);
+GROUP BY a.idcommune, c.nom, a.idtypeacte, t.nom, TRUNC(a.dateacte);
+
+CREATE OR REPLACE VIEW DASHBOARD_LIB AS
+SELECT a.idcommune || ':' || a.idtypeacte || ':' || TO_CHAR(TRUNC(a.dateacte), 'YYYYMMDD') AS id,
+       a.idcommune AS idcommune, c.nom AS communelib,
+       a.idtypeacte AS idtypeacte, t.nom AS typelib,
+       TRUNC(a.dateacte) AS jour,
+       COUNT(*) AS nb,
+       SUM(a.montant) AS montant
+FROM ACTE a
+JOIN COMMUNE c ON c.id = a.idcommune
+JOIN TYPE_ACTE t ON t.id = a.idtypeacte
+WHERE a.etat = 11
+GROUP BY a.idcommune, c.nom, a.idtypeacte, t.nom, TRUNC(a.dateacte);
 
 -- ============================================================================
 -- 8. SÉQUENCES + FONCTIONS

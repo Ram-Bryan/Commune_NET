@@ -14,5 +14,13 @@
 }
 <div class="content-wrapper"><h1 class="box-title">@fiche.getTitre()</h1><div class="row m-0"><div class="col-md-3"></div><div class="col-md-6"><div class="box-fiche"><div class="box"><div class="box-body">
     @Html.Raw(fiche.getHtml())
-    <br /><div class="box-footer"><a class="btn btn-danger pull-left" href="/logements">Retour</a><a class="btn btn-secondary pull-right" style="margin-right:10px" href="/logements/saisie?id=@id&acte=update">Modifier</a></div><br />
+    <br /><div class="box-footer">
+        <a class="btn btn-secondary pull-left" href="/logements">Retour</a>
+        <a class="btn btn-secondary pull-right" style="margin-right:10px" href="/logements/saisie?id=@id&acte=update">Modifier</a>
+        <form method="post" action="/apresTarif.cshtml" class="pull-right">
+            <input type="hidden" name="acte" value="delete" /><input type="hidden" name="classe" value="commune.Logement" />
+            <input type="hidden" name="id" value="@id" /><input type="hidden" name="bute" value="/logements" />
+            <button class="btn btn-danger" type="submit">Supprimer</button>
+        </form>
+    </div><br />
 </div></div></div></div></div></div>

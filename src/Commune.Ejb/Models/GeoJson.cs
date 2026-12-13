@@ -98,9 +98,21 @@ public static class GeoJson
             sql += " AND idfokontany = ?";
             parameters.Add(idFokontany);
         }
-        List<LogementPoint> rows = Data.Db.Query<LogementPoint>(connection, sql + " ORDER BY nom, id", parameters.ToArray());
-        List<Feature> features = rows.Select(row => new Feature(row.id, row.nom,
-            new JsonObject { ["type"] = "Point", ["coordinates"] = new JsonArray(row.longitude.Value, row.latitude.Value) })).ToList();
+        List<Logement> rows = Data.Db.Query<Logement>(connection, sql + " ORDER BY nom, id", parameters.ToArray());
+        List<JsonObject> features = new();
+        foreach (Logement row in rows)
+        {
+            features.Add(new JsonObject
+            {
+                ["type"] = "Feature",
+                ["properties"] = new JsonObject { ["id"] = row.id, ["nom"] = row.nom },
+                ["geometry"] = new JsonObject
+                {
+                    ["type"] = "Point",
+                    ["coordinates"] = new JsonArray(row.longitude.Value, row.latitude.Value)
+                }
+            });
+        }
         return Serialize(features);
     }
 
@@ -124,13 +136,30 @@ public static class GeoJson
             parameters = new object[] { parentId };
         }
 
-        List<Feature> features = new();
-        foreach (GeometryRow row in Data.Db.Query<GeometryRow>(connection, sql + " ORDER BY nom, id", parameters))
+        List<JsonObject> features = new();
+        if (table == "commune")
         {
-            JsonNode geometry = ParseGeometry(ReadGeometry(connection, table, row.id));
-            if (geometry != null) features.Add(new Feature(row.id, row.nom, geometry));
+            foreach (CommuneLib row in Data.Db.Query<CommuneLib>(connection, sql + " ORDER BY nom, id", parameters))
+                AddFeature(features, connection, table, row.id, row.nom);
+        }
+        else
+        {
+            foreach (FokontanyLib row in Data.Db.Query<FokontanyLib>(connection, sql + " ORDER BY nom, id", parameters))
+                AddFeature(features, connection, table, row.id, row.nom);
         }
         return Serialize(features);
+    }
+
+    private static void AddFeature(List<JsonObject> features, DbConnection connection, string table, string id, string nom)
+    {
+        JsonNode geometry = ParseGeometry(ReadGeometry(connection, table, id));
+        if (geometry == null) return;
+        features.Add(new JsonObject
+        {
+            ["type"] = "Feature",
+            ["properties"] = new JsonObject { ["id"] = id, ["nom"] = nom },
+            ["geometry"] = geometry
+        });
     }
 
     private static bool ValidateMultiPolygon(JsonArray polygons, out string error)
@@ -218,23 +247,11 @@ public static class GeoJson
         catch (JsonException) { return null; }
     }
 
-    private static string Serialize(List<Feature> features)
+    private static string Serialize(List<JsonObject> features)
     {
         JsonArray array = new();
-        foreach (Feature feature in features)
-        {
-            array.Add(new JsonObject
-            {
-                ["type"] = "Feature",
-                ["properties"] = new JsonObject { ["id"] = feature.id, ["nom"] = feature.nom },
-                ["geometry"] = feature.geometry
-            });
-        }
+        foreach (JsonObject feature in features) array.Add(feature);
         return new JsonObject { ["type"] = "FeatureCollection", ["features"] = array }
             .ToJsonString(new JsonSerializerOptions { WriteIndented = false });
     }
-
-    private sealed record Feature(string id, string nom, JsonNode geometry);
-    private sealed class GeometryRow { public string id { get; set; } public string nom { get; set; } }
-    private sealed class LogementPoint { public string id { get; set; } public string nom { get; set; } public double? longitude { get; set; } public double? latitude { get; set; } }
 }

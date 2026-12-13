@@ -1,22 +1,108 @@
 @page "/"
+@using System.Globalization
+@using ApjCore.Utilitaire
+@using commune
 @{
-    ViewData["Title"] = "Commune";
-    (string Title, string But)[] modules =
-    [
-        ("Accueil", "/Pages/Index.cshtml"),
-        ("Communes", "/Pages/Communes/Index.cshtml"),
-        ("Fokontany", "/Pages/Fokontany/Index.cshtml"),
-        ("Logements", "/Pages/Logements/Index.cshtml"),
-        ("Personnes", "/Pages/Personnes/Index.cshtml"),
-        ("Actes", "/Pages/Actes/Index.cshtml"),
-        ("Carte", "/Pages/Carte.cshtml")
-    ];
-}
-<section class="page-heading"><div><p class="eyebrow">Commune · Module État civil</p><h1>État civil</h1><p class="muted">Gestion des actes, des personnes, des communes et des résidents</p></div></section>
-<nav class="module-nav" aria-label="Modules">
-    @foreach (var module in modules)
+    ViewData["Title"] = "Tableau de bord";
+    DateTime aujourdHui = DateTime.Today;
+    DateTime dateDebut = new(aujourdHui.Year, aujourdHui.Month, 1);
+    DateTime dateFin = aujourdHui;
+    CultureInfo culture = CultureInfo.GetCultureInfo("fr-FR");
+    if (DateTime.TryParseExact(Request.Query["du"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime debutRequete))
+        dateDebut = debutRequete.Date;
+    if (DateTime.TryParseExact(Request.Query["au"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime finRequete))
+        dateFin = finRequete.Date;
+
+    Dashboard donnees = null;
+    string erreur = null;
+    if (dateFin < dateDebut)
     {
-        <a class="module-link" href="/module.jsp?but=@module.But"><span>@module.Title</span><span aria-hidden="true">&#8594;</span></a>
+        erreur = "La date de fin doit être postérieure ou égale à la date de début.";
     }
-</nav>
+    else
+    {
+        try
+        {
+            using var connexion = new UtilDB().GetConn();
+            donnees = new Dashboard().Charger(connexion, dateDebut, dateFin);
+        }
+        catch (Exception exception)
+        {
+            erreur = exception.Message;
+        }
+    }
+}
+<section class="page-heading">
+    <div><p class="eyebrow">Pilotage communal</p><h1>Tableau de bord</h1><p class="muted">Recettes des actes visés sur la période sélectionnée</p></div>
 </section>
+<form class="filtres filtres--ligne" method="get" action="/">
+    <label class="champ">Du <input type="date" name="du" value="@dateDebut.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" /></label>
+    <label class="champ">Au <input type="date" name="au" value="@dateFin.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" /></label>
+    <button class="bouton bouton--principal" type="submit">Afficher</button>
+</form>
+@if (!string.IsNullOrWhiteSpace(erreur))
+{
+    <div class="alerte alerte--erreur" role="alert">@erreur</div>
+}
+else if (donnees != null)
+{
+    <section class="grille-stats" aria-label="Indicateurs de recettes">
+        <article class="stat"><span class="stat__libelle">Recettes</span><strong class="stat__valeur">@donnees.TotalMontant.ToString("N0", culture) Ar</strong><small>Actes visés, période sélectionnée</small></article>
+        <article class="stat"><span class="stat__libelle">Actes visés</span><strong class="stat__valeur">@donnees.TotalActes.ToString("N0", culture)</strong><small>Nombre total sur la période</small></article>
+        <article class="stat"><span class="stat__libelle">Communes concernées</span><strong class="stat__valeur">@donnees.ParCommune.Count.ToString("N0", culture)</strong><small>Avec au moins une recette</small></article>
+        <article class="stat"><span class="stat__libelle">Recette moyenne</span><strong class="stat__valeur">@donnees.MontantMoyen.ToString("N0", culture) Ar</strong><small>Par acte visé</small></article>
+    </section>
+
+    <section class="grille-deux dashboard-detail">
+        <article class="carte">
+            <header class="carte__entete"><h2>Recettes par jour</h2><span class="carte__sous-titre">@donnees.Du.ToString("dd/MM/yyyy") – @donnees.Au.ToString("dd/MM/yyyy")</span></header>
+            @if (donnees.ParJour.Count == 0)
+            {
+                <p class="vide">Aucune recette sur cette période.</p>
+            }
+            else
+            {
+                <div class="tableau-defilant"><table class="tableau"><thead><tr><th>Jour</th><th class="nombre">Actes</th><th class="nombre">Montant</th></tr></thead><tbody>
+                @foreach (Dashboard ligne in donnees.ParJour)
+                {
+                    <tr><td>@ligne.jour?.ToString("dd/MM/yyyy")</td><td class="nombre">@ligne.nb.ToString("N0", culture)</td><td class="nombre">@ligne.montant.ToString("N0", culture) Ar</td></tr>
+                }
+                </tbody></table></div>
+            }
+        </article>
+
+        <article class="carte">
+            <header class="carte__entete"><h2>Recettes par type d’acte</h2></header>
+            @if (donnees.ParType.Count == 0)
+            {
+                <p class="vide">Aucune recette sur cette période.</p>
+            }
+            else
+            {
+                <div class="tableau-defilant"><table class="tableau"><thead><tr><th>Type</th><th class="nombre">Actes</th><th class="nombre">Montant</th></tr></thead><tbody>
+                @foreach (Dashboard ligne in donnees.ParType)
+                {
+                    <tr><td>@ligne.libelle</td><td class="nombre">@ligne.nb.ToString("N0", culture)</td><td class="nombre">@ligne.montant.ToString("N0", culture) Ar</td></tr>
+                }
+                </tbody></table></div>
+            }
+        </article>
+    </section>
+
+    <article class="carte">
+        <header class="carte__entete"><h2>Classement des communes</h2><span class="carte__sous-titre">Trié par recettes décroissantes</span></header>
+        @if (donnees.ParCommune.Count == 0)
+        {
+            <p class="vide">Aucune commune avec recette sur cette période.</p>
+        }
+        else
+        {
+            <ol class="classement">
+                @foreach (Dashboard ligne in donnees.ParCommune)
+                {
+                    <li><span class="classement__nom">@ligne.libelle</span><span class="classement__valeur">@ligne.montant.ToString("N0", culture) Ar</span><span class="muted">@ligne.nb actes</span></li>
+                }
+            </ol>
+        }
+    </article>
+}

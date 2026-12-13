@@ -22,6 +22,18 @@ public sealed class Logement : ClassMAPTable
         id = makePK(connection);
     }
 
+    public override void controlerDelete(DbConnection connection)
+    {
+        int residences = Convert.ToInt32(Data.Db.Scalar(connection,
+            "SELECT COUNT(*) FROM residence WHERE idlogement = ?", id) ?? 0);
+        if (residences > 0)
+            throw new InvalidOperationException("Suppression impossible : le logement apparaît dans l'historique de résidence.");
+        int actes = Convert.ToInt32(Data.Db.Scalar(connection,
+            "SELECT COUNT(*) FROM acte WHERE idlogement = ?", id) ?? 0);
+        if (actes > 0)
+            throw new InvalidOperationException("Suppression impossible : le logement est référencé par un acte.");
+    }
+
     public override string[] getMotCles() => new[] { "nom" };
     public override string[] getValMotCles() => new[] { "nom" };
 

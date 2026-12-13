@@ -42,6 +42,14 @@
                 && !string.IsNullOrWhiteSpace(idValue))
                 action = "update";
 
+            bool geometryEntity = entity is Commune || entity is commune.Fokontany;
+            string geometry = request.GetValueOrDefault("geojson");
+            if (geometryEntity && action is "insert" or "update")
+            {
+                if (!commune.GeoJson.Validate(geometry, out geometry, out string geometryError))
+                    throw new InvalidOperationException(geometryError);
+            }
+
             switch (action.ToLowerInvariant())
             {
                 case "insert":
@@ -85,6 +93,9 @@
                 default:
                     throw new InvalidOperationException("Action apresTarif non prise en charge : " + action);
             }
+
+            if (geometryEntity && action is "insert" or "update")
+                commune.GeoJson.WriteGeometry(connection, entity.getNomTable(), id, geometry);
 
             database.valider();
             if (!string.IsNullOrWhiteSpace(id) && returnTo.Contains("{id}", StringComparison.Ordinal))

@@ -58,6 +58,7 @@
                 && !string.IsNullOrWhiteSpace(Get(mere.getAttributIDName())))
             {
                 acte = "updateInsert";
+                request["acte"] = "update";
             }
 
             string val = string.Empty;
@@ -125,7 +126,15 @@
 
                     foreach (ClassMAPTable child in filles)
                         if (!string.IsNullOrWhiteSpace(nomtable)) child.setNomTable(nomtable);
-                    userEJB.updateObjectMultiple(mereValue, colonneMere, filles, connection);
+                    if (mereValue is Acte acteValue)
+                    {
+                        acteValue.setFille(filles.Cast<ClassFille>().ToArray());
+                        userEJB.updateObject(acteValue, connection);
+                    }
+                    else
+                    {
+                        userEJB.updateObjectMultiple(mereValue, colonneMere, filles, connection);
+                    }
                     idmere = mereValue.getTuppleID();
                     earlyRedirect = AppendModuleQuery(BuildModuleReturn(bute), "id", idmere);
                     break;

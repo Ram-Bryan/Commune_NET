@@ -84,7 +84,10 @@ public sealed class Acte : ClassMere
         if (stored.etat != ConstanteCommune.EtatCree)
             throw new InvalidOperationException("Un acte visé est définitif : il ne peut plus être modifié.");
 
-        List<string> ids = PersonneIds(c, id);
+        List<ActePersonne> nouvellesPersonnes = getFille()?.Cast<ActePersonne>().ToList();
+        List<string> ids = nouvellesPersonnes == null
+            ? PersonneIds(c, id)
+            : NormalizePersonnes(c, nouvellesPersonnes.Select(lien => lien.idpersonne));
         TypeActe type = RequireType(c, idtypeacte);
         Prepare(c, type, ids, creation: false);
         CheckStructure(type, ids);
@@ -93,7 +96,26 @@ public sealed class Acte : ClassMere
         etat = ConstanteCommune.EtatCree;
         iduser = u;
         setMode("modif");
-        return updateToTableWithHisto(u, c);
+        int resultat = updateToTableWithHisto(u, c);
+        if (nouvellesPersonnes != null)
+        {
+            foreach (ActePersonne ancienne in Data.Db.Query<ActePersonne>(c,
+                "SELECT id, idacte, idpersonne, etat, iduser FROM acte_personne WHERE idacte = ?", id))
+            {
+                ancienne.deleteToTableWithHisto(u, c);
+            }
+            foreach (string idPersonne in ids)
+            {
+                new ActePersonne
+                {
+                    idacte = id,
+                    idpersonne = idPersonne,
+                    etat = ConstanteCommune.EtatCree,
+                    iduser = u
+                }.createObject(u, c);
+            }
+        }
+        return resultat;
     }
 
     public override void controlerDelete(DbConnection c)
@@ -150,12 +172,12 @@ public sealed class Acte : ClassMere
                 string idLogement = acte.idlogement;
                 if (string.IsNullOrWhiteSpace(idLogement) && !string.IsNullOrWhiteSpace(bebe.idmere))
                 {
-                    ResidenceView mere = ResidenceActuelle(connection, bebe.idmere);
+                    ResidenceActuelle mere = ResidenceActuelle(connection, bebe.idmere);
                     idLogement = mere?.idlogement;
                 }
                 if (string.IsNullOrWhiteSpace(idLogement) && !string.IsNullOrWhiteSpace(bebe.idpere))
                 {
-                    ResidenceView pere = ResidenceActuelle(connection, bebe.idpere);
+                    ResidenceActuelle pere = ResidenceActuelle(connection, bebe.idpere);
                     idLogement = pere?.idlogement;
                 }
                 if (string.IsNullOrWhiteSpace(idLogement))
@@ -358,7 +380,7 @@ public sealed class Acte : ClassMere
         {
             if (personne.datedeces.HasValue)
                 throw new InvalidOperationException($"La personne {Nom(personne)} est décédée.");
-            ResidenceView actuelle = ResidenceActuelle(connection, personne.id);
+            ResidenceActuelle actuelle = ResidenceActuelle(connection, personne.id);
             if (actuelle != null && actuelle.idlogement == acte.idlogement)
                 throw new InvalidOperationException($"La personne {Nom(personne)} habite déjà ce logement.");
             DateTime? derniere = Data.Db.Scalar<DateTime?>(connection,
@@ -584,9 +606,9 @@ public sealed class Acte : ClassMere
 
     public static List<string> PersonneIds(DbConnection connection, string idActe)
     {
-        return Data.Db.Query<IdRow>(connection,
-                "SELECT idpersonne AS id FROM acte_personne WHERE idacte = ? ORDER BY idpersonne", idActe)
-            .Select(row => row.id).ToList();
+        return Data.Db.Query<ActePersonne>(connection,
+            "SELECT id, idacte, idpersonne, etat, iduser FROM acte_personne WHERE idacte = ? ORDER BY idpersonne", idActe)
+            .Select(row => row.idpersonne).ToList();
     }
 
     public static List<Personne> PersonnesBrutes(DbConnection connection, string idActe)
@@ -604,13 +626,10 @@ public sealed class Acte : ClassMere
             "WHERE ap.idacte = ? ORDER BY p.nom, p.prenom", idActe);
     }
 
-    public static ResidenceView ResidenceActuelle(DbConnection connection, string idPersonne)
+    public static ResidenceActuelle ResidenceActuelle(DbConnection connection, string idPersonne)
     {
-        return Data.Db.QueryFirst<ResidenceView>(connection,
-            "SELECT r.*, l.nom AS logementlib, l.idfokontany, f.nom AS fokontanylib, f.idcommune, c.nom AS communelib, " +
-            "l.longitude, l.latitude FROM residence_actuelle r JOIN logement l ON l.id = r.idlogement " +
-            "JOIN fokontany f ON f.id = l.idfokontany JOIN commune c ON c.id = f.idcommune " +
-            "WHERE r.idpersonne = ?", idPersonne);
+        return Data.Db.QueryFirst<ResidenceActuelle>(connection,
+            "SELECT id, idpersonne, idlogement, datedebut, idactedebut FROM residence_actuelle WHERE idpersonne = ?", idPersonne);
     }
 
     private List<string> FilleIds()
@@ -726,11 +745,6 @@ public sealed class Acte : ClassMere
     private const string SqlSelectActe =
         "SELECT id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, " +
         "dateexpiration, idacteprecedent, designation, originalpresente, copiepresentee, signatairepresent FROM acte";
-
-    private sealed class IdRow
-    {
-        public string id { get; set; }
-    }
 
     /// <summary>Date du fait : DATE_EVENEMENT, à défaut DATE_ACTE (§3).</summary>
     public DateTime DateEvenementEffective => dateevenement ?? dateacte ?? DateTime.Today;
