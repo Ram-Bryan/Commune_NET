@@ -1,8 +1,11 @@
 @page "/type-actes/saisie"
 @using ApjCore.Affichage
+@using ApjCore.Utilitaire
+@using System.Data.Common
 @using commune
 @{
     var request = Request.Query.ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+    bool modification = string.Equals(Request.Query["acte"], "update", StringComparison.OrdinalIgnoreCase);
     TypeActe type = new();
     PageInsert pi = new(type, request);
     pi.setTitre(string.Equals(Request.Query["acte"], "update", StringComparison.OrdinalIgnoreCase)
@@ -10,17 +13,26 @@
     pi.getFormu().getChamp("id")?.setLibelle("Code");
     pi.getFormu().getChamp("id")?.setAutre("readonly");
     pi.getFormu().getChamp("nom")?.setLibelle("Nom");
-    pi.getFormu().getChamp("operation")?.setLibelle("Clé d'opération métier");
+    pi.getFormu().changerEnChamp(new ApjCore.Affichage.Champ[] { new OperationActeChamp() });
     pi.getFormu().getChamp("prix")?.setLibelle("Prix");
-    pi.getFormu().getChamp("dureevalabilitemo")?.setLibelle("Durée de validité (mois, facultative)");
-    pi.getFormu().getChamp("nombrepersonnes")?.setLibelle("Nombre de personnes (0 pour une liste variable)");
+    pi.getFormu().getChamp("dureevaliditemois")?.setLibelle("Durée de validité (mois, facultative)");
+    pi.getFormu().getChamp("personnesmin")?.setLibelle("Nombre minimum de personnes");
+    pi.getFormu().getChamp("personnesmax")?.setLibelle("Nombre maximum de personnes (vide = illimité)");
     pi.getFormu().getChamp("lignesinitiales")?.setLibelle("Lignes initiales du formulaire");
     pi.getFormu().getChamp("ageminimum")?.setLibelle("Âge minimum (facultatif)");
-    foreach (string champ in new[] { "dateevenementobligatoire", "logementobligatoire", "designationobligatoire", "originalobligatoire", "copieobligatoire", "signataireobligatoire" })
-        pi.getFormu().getChamp(champ)?.setLibelle(champ);
+    pi.getFormu().getChamp("dateevenementobligatoire")?.setLibelle("Date de l'événement obligatoire (0/1)");
+    pi.getFormu().getChamp("logementobligatoire")?.setLibelle("Logement obligatoire (0/1)");
+    pi.getFormu().getChamp("ciblepossible")?.setLibelle("Autorise une cible (0/1)");
+    pi.getFormu().getChamp("attestationobligatoire")?.setLibelle("Attestation obligatoire (0/1)");
+    string operationSelectionnee = request.GetValueOrDefault("operation");
+    if (modification && request.TryGetValue("id", out string idType))
+    {
+        using DbConnection connection = new UtilDB().GetConn();
+        operationSelectionnee = TypeActe.Get(connection, idType)?.operation ?? operationSelectionnee;
+    }
     pi.preparerDataFormu();
+    pi.getFormu().getChamp("operation")?.setValeur(operationSelectionnee);
     pi.getFormu().makeHtmlInsertTabIndex();
-    bool modification = string.Equals(Request.Query["acte"], "update", StringComparison.OrdinalIgnoreCase);
 }
 <section class="page-heading"><div><p class="eyebrow">Références</p><h1>@pi.getTitre()</h1></div></section>
 <form class="form-shell" method="post" action="/apresTarif.cshtml">

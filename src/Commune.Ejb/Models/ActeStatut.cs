@@ -1,4 +1,5 @@
 using ApjCore.Bean;
+using System.Data.Common;
 
 namespace commune;
 
@@ -14,4 +15,10 @@ public sealed class ActeStatut : ClassMAPTable
 
     public override string getTuppleID() => id;
     public override string getAttributIDName() => "id";
+
+    public static List<ActeStatut> PourCible(DbConnection connection, string idActe)
+    {
+        return Data.Db.Query<ActeStatut>(connection,
+            "SELECT id, idacte, idtypeacte, typelib, nb FROM acte_statut WHERE idacte = ? ORDER BY typelib", idActe);
+    }
 }

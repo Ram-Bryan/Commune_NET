@@ -95,9 +95,11 @@ qui a ouvert cette résidence. `UNIQUE (ID_PERSONNE, DATE_DEBUT)`.
 **MARIAGE** : en cours tant que `ID_ACTE_FIN` est vide ; ce champ référence l'acte de divorce ou de décès qui l'a
 terminé. `ID_ACTE_DEBUT` référence l'acte de mariage. Un seul mariage ouvert par personne.
 
-**TYPE_ACTE** : `ID` est le **code stable** : `NAISSANCE`, `DECES`, `MARIAGE`, `DIVORCE`, `RESIDENCE` (certificat
-de résidence, à ne pas confondre avec la table), `CERTIFICATION`, `LEGALISATION`, `DEMENAGEMENT`, `CIN`.
-`PRIX` est le tarif courant ; `DUREE_VALIDITE_MOIS` est facultative.
+**TYPE_ACTE** : `ID` est le code stable et `OPERATION` référence l'une des neuf valeurs de `OperationActe`.
+`PRIX` est le tarif courant ; `DUREEVALIDITEMOIS`, `AGEMINIMUM` et `PERSONNESMAX` sont facultatives.
+`PERSONNESMIN`, `PERSONNESMAX` et `LIGNESINITIALES` règlent le formulaire et le nombre de personnes concernées.
+Les seuls indicateurs sont `DATEEVENEMENTOBLIGATOIRE`, `LOGEMENTOBLIGATOIRE`, `CIBLEPOSSIBLE` et
+`ATTESTATIONOBLIGATOIRE`.
 `TYPE_ACTE_NECESSAIRE` (documents requis pour un acte) reste **vide** au MVP, mais le mécanisme est prévu (§5.9).
 
 **ACTE** : **une seule table pour tous les types d'actes.** Colonnes utilisées selon le type :
@@ -108,14 +110,13 @@ de résidence, à ne pas confondre avec la table), `CERTIFICATION`, `LEGALISATIO
 | `MONTANT` | **prix figé** copié de `TYPE_ACTE.PRIX` à la création (modifiable avant le visa, 0 = gratuit) | tous |
 | `DATE_EVENEMENT` | date du fait. Vide, elle vaut `DATE_ACTE` | **obligatoire** pour `DECES` ; facultative pour mariage, divorce, déménagement |
 | `ID_LOGEMENT` | logement de destination | **obligatoire** pour `DEMENAGEMENT` ; facultatif pour `NAISSANCE` |
-| `DATE_EXPIRATION` | fin de validité | `CIN` (calculée avec `DUREE_VALIDITE_MOIS`) |
+| `DATE_EXPIRATION` | fin de validité | `CIN` (calculée avec `DUREEVALIDITEMOIS`) |
 | `ID_ACTE_PRECEDENT` | chaîne de renouvellement | `CIN` (renouvellement, duplicata) |
-| `DESIGNATION` | texte décrivant le document concerné | **obligatoire** pour `CERTIFICATION`, `LEGALISATION` |
-| `ORIGINAL_PRESENTE`, `COPIE_PRESENTEE` | attestation de l'agent | `CERTIFICATION` : les deux = 1 |
-| `SIGNATAIRE_PRESENT` | attestation de l'agent | `LEGALISATION` : = 1 |
+| `ID_ACTE_CIBLE` | acte visé par une certification ou légalisation | types où `TYPE_ACTE.CIBLEPOSSIBLE = 1` |
+| `DESIGNATION` | texte alternatif décrivant le document concerné | cible facultative si une désignation est fournie |
 
-Des contraintes `CHECK` du schéma garantissent déjà ces obligations. Le code les **contrôle aussi** pour afficher
-un message clair avant l'erreur Oracle.
+L'attestation est vérifiée à la saisie uniquement lorsque `TYPE_ACTE.ATTESTATIONOBLIGATOIRE = 1` ; elle n'est
+stockée dans aucune colonne. La vue `ACTE_STATUT` agrège les actes visés par acte cible et type.
 
 **ACTE_PERSONNE** : les personnes concernées par l'acte (titulaire, époux, défunt, nouveau-né, personnes qui
 déménagent, signataire…). Il n'y a **pas de colonne de rôle** : le rôle découle du type d'acte.
@@ -216,10 +217,10 @@ convention des autres vues `_LIB` du framework. Pour un défunt, `PERSONNE_LIB` 
   (`RESIDENCE_ACTUELLE` → logement → fokontany → `ID_COMMUNE` = `ACTE.ID_COMMUNE`).
 - **Effets** : INSERT `MARIAGE` (conjoint 1, conjoint 2, `DATE_DEBUT` = date de l'événement, `ID_ACTE_DEBUT` = l'acte,
   `ID_ACTE_FIN` vide). Le mariage ne modifie aucune résidence.
-- **Cas d'un époux venu de l'extérieur** (opération composée, une seule transaction à la création) :
-  INSERT `PERSONNE` (le nouvel époux) → INSERT `ACTE` de mariage + 2 `ACTE_PERSONNE` → INSERT `ACTE` de
-  déménagement (destination = logement choisi, par exemple celui de l'époux résident) + 1 `ACTE_PERSONNE` (l'époux
-  entrant). Les deux actes sont ensuite visés indépendamment ; leur ordre n'a pas d'importance.
+- **Époux venu de l'extérieur** : créer d'abord la personne avec le CRUD Personne, puis la sélectionner comme
+  deuxième ligne `ACTE_PERSONNE`. La saisie d'acte ne crée pas de personne. Si elle doit rejoindre un logement,
+  enregistrer séparément un acte de déménagement vers ce logement. Chaque création et chaque visa restent
+  transactionnels ; les effets métier ne sont appliqués qu'au visa.
 
 ### 5.5 Divorce
 - **Saisie** : `ACTE_PERSONNE` = les deux époux.
@@ -245,13 +246,14 @@ convention des autres vues `_LIB` du framework. Pour un défunt, `PERSONNE_LIB` 
 - **Effets** : aucun sur les données. Le contenu du document est lu depuis `RESIDENCE_ACTUELLE` à la date de l'acte.
 
 ### 5.8 Certification, légalisation, CIN
-- **Certification** : `DESIGNATION` obligatoire ; `ORIGINAL_PRESENTE` = 1 **et** `COPIE_PRESENTEE` = 1 (l'agent
-  atteste qu'il a vu l'original et la copie) ; `ACTE_PERSONNE` = la personne qui présente le document. Aucun effet.
-- **Légalisation** : `DESIGNATION` obligatoire ; `SIGNATAIRE_PRESENT` = 1 (le signataire est présent) ;
-  `ACTE_PERSONNE` = exactement le signataire, personne enregistrée et vivante. Aucun effet.
+- **Certification / légalisation** : les types concernés sont lus depuis `TYPE_ACTE` (`CIBLEPOSSIBLE = 1`), sans
+  nom de type codé en dur dans les pages. Exiger `ID_ACTE_CIBLE` ou `DESIGNATION`. Une cible doit exister, être
+  visée et ne pas être elle-même une certification ou une légalisation. L'attestation est exigée seulement si le
+  flag `ATTESTATIONOBLIGATOIRE` vaut 1 ; elle n'est jamais persistée. Le nouvel acte reprend le demandeur, la
+  commune, la date appropriée et les personnes de la cible. Aucun effet sur les données métier.
 - **CIN** : `ACTE_PERSONNE` = le titulaire ; il est vivant, d'âge ≥ `AGE_MINIMUM_CIN`, sans autre demande de CIN à
   l'état créé. S'il a déjà un CIN visé, la demande est un **renouvellement ou un duplicata** : `ID_ACTE_PRECEDENT` =
-  son dernier CIN visé (prérempli). `DATE_EXPIRATION` = `DATE_ACTE` + `DUREE_VALIDITE_MOIS`, si la durée est définie.
+  son dernier CIN visé (prérempli). `DATE_EXPIRATION` = `DATE_ACTE` + `DUREEVALIDITEMOIS`, si la durée est définie.
   Un acte est « remplacé » quand un autre acte le référence par `ID_ACTE_PRECEDENT` (aucun état supplémentaire).
   Aucun autre effet sur les données.
 
@@ -300,7 +302,7 @@ Au MVP, la table est vide, donc ce chemin ne fait rien, mais il doit exister.
 |---|---|
 | CRUD géographie | liste, saisie, fiche pour commune, fokontany, logement |
 | CRUD personne | liste filtrable, saisie (avec demandeur rapide), fiche |
-| Saisie d'acte | une page avec choix du type ; les champs affichés dépendent du type (§3) ; sélection des personnes concernées |
+| Saisie d'acte | une page complète avec choix du type ; les champs restent visibles, les champs hors opération sont vidés côté serveur ; sélection des personnes concernées |
 | Fiche d'acte | détails, personnes concernées, boutons Modifier, Supprimer et **Viser** (seulement à l'état créé) |
 | **Fiche personne** | résidence actuelle + carte ; **historique des actes** (actes où elle est concernée) ; **historique des demandes** (actes dont elle est demandeur) ; **historique des logements** (`RESIDENCE` par `DATE_DEBUT` décroissante) ; famille : conjoint actuel (mariage ouvert) et enfants (`ID_PERE` / `ID_MERE`) |
 | Carte | §6 |
@@ -326,10 +328,15 @@ une personne seule, une personne qui viendra de l'extérieur).
 4. Déménagement de toute une famille, puis d'un seul enfant → l'historique des logements s'enrichit.
 5. Déménagement d'une personne étrangère à la famille du groupe → **refusé**.
 6. CIN, puis renouvellement → chaîne par `ID_ACTE_PRECEDENT`.
-7. Certification sans original → **refusée** (message du code, puis contrainte de base en dernier recours).
+7. Certification sans attestation lorsque le flag l'exige → **refusée** ; l'attestation n'est pas enregistrée.
 8. Mariage d'une personne déjà mariée → **refusé**.
 9. Suppression d'un acte visé → **refusée**.
 10. Tableau de bord : les recettes ne comptent que les actes visés.
+11. Certification d'un acte visé → **acceptée** ; certification d'un acte non visé → **refusée**.
+12. Certification d'une certification ou légalisation → **refusée**.
+13. Deux légalisations du même acte → **acceptées**, statut affiché avec `×2`.
+14. Suppression d'un acte déjà visé ou utilisé comme cible → **refusée**.
+15. Retrait d'une opération de `OperationActe` alors qu'elle reste en base → le démarrage échoue.
 
 ---
 

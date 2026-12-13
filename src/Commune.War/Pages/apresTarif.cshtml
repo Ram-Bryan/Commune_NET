@@ -34,7 +34,7 @@
             string id = request.TryGetValue("id", out string requestId) ? requestId : string.Empty;
             if (string.IsNullOrWhiteSpace(classe)) throw new InvalidOperationException("Classe requise.");
 
-            ClassMAPTable entity = CreateModel(classe);
+            ClassMAPTable entity = ModeleCommuneFactory.Creer(classe);
             string idValue = request.TryGetValue(entity.getAttributIDName(), out string requestEntityId)
                 ? requestEntityId
                 : id;
@@ -122,18 +122,3 @@
 <section class="page-heading"><div><p class="eyebrow">APJ · Traitement</p><h1>Enregistrement non effectué</h1></div></section>
 <div class="notice notice-error" role="alert">@(error ?? "Cette page attend une action POST provenant d'un formulaire APJ.")</div>
 <a class="button button-quiet" href="/">Retour</a>
-@functions {
-    private static ClassMAPTable CreateModel(string classe) => classe switch
-    {
-        "commune.Commune" => new Commune(),
-        "commune.Fokontany" => new commune.Fokontany(),
-        "commune.Logement" => new Logement(),
-        "commune.Personne" => new Personne(),
-        "commune.Residence" => new Residence(),
-        "commune.Mariage" => new Mariage(),
-        "commune.Acte" => new Acte(),
-        "commune.ActePersonne" => new ActePersonne(),
-        "commune.TypeActe" => new TypeActe(),
-        _ => throw new InvalidOperationException("Classe APJ non autorisée : " + classe)
-    };
-}

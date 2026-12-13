@@ -1,6 +1,8 @@
 @page "/actes/fiche"
 @using commune
 @using ApjCore.Affichage
+@using ApjCore.Utilitaire
+@using System.Data.Common
 @{
     IDictionary<string, string> request = Request.Query.ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
     PageConsulte fiche = new PageConsulte(new Acte(), request, null);
@@ -8,15 +10,52 @@
     fiche.getChamp("id")?.setLibelle("Identifiant");
     fiche.getChamp("idtypeacte")?.setLibelle("Type d'acte");
     fiche.getChamp("idcommune")?.setLibelle("Commune");
+    fiche.getChamp("iddemandeur")?.setLibelle("Demandeur");
     fiche.getChamp("dateacte")?.setLibelle("Date de l'acte");
+    fiche.getChamp("dateevenement")?.setLibelle("Date de l'événement");
     fiche.getChamp("montant")?.setLibelle("Montant");
     fiche.getChamp("dateexpiration")?.setLibelle("Date d'expiration");
+    fiche.getChamp("idactecible")?.setLibelle("Acte cible");
+    fiche.getChamp("designation")?.setLibelle("Désignation");
     string id = fiche.getBase().getTuppleID();
     bool cree = fiche.getBase() is Acte acte && acte.etat == ApjCore.Constante.ConstanteEtat.getEtatCreer();
+    bool vise = fiche.getBase() is Acte acteVise && acteVise.etat == ApjCore.Constante.ConstanteEtat.getEtatValider();
+    List<ActeStatut> statuts = new();
+    List<TypeActe> typesCibles = new();
+    bool cibleAdmissible = false;
+    using (DbConnection connection = new UtilDB().GetConn())
+    {
+        statuts = ActeStatut.PourCible(connection, id);
+        typesCibles = TypeActe.Liste(connection).Where(type => type.ciblepossible == 1).ToList();
+        Acte acteSource = Acte.GetBrut(connection, id);
+        TypeActe typeSource = acteSource == null ? null : TypeActe.Get(connection, acteSource.idtypeacte);
+        if (typeSource != null)
+        {
+            OperationActe operationSource = ConstanteCommune.ParseOperation(typeSource.operation);
+            cibleAdmissible = operationSource is not (OperationActe.CERTIFICATION or OperationActe.LEGALISATION);
+        }
+    }
     ViewData["Title"] = fiche.getTitre();
 }
 <div class="content-wrapper"><h1 class="box-title">@fiche.getTitre()</h1><div class="row m-0"><div class="col-md-3"></div><div class="col-md-6"><div class="box-fiche"><div class="box"><div class="box-body">
     @Html.Raw(fiche.getHtml())
+    @if (statuts.Count > 0)
+    {
+        <section class="section-detail" aria-labelledby="acte-statuts">
+            <h2 id="acte-statuts">Actes délivrés à partir de cet acte</h2>
+            <ul class="liste-simple">
+                @foreach (ActeStatut statut in statuts)
+                {
+                    <li>@statut.typelib@(statut.nb > 1 ? " ×" + statut.nb : string.Empty)</li>
+                }
+            </ul>
+        </section>
+    }
+    @if (!string.IsNullOrWhiteSpace((fiche.getBase() as Acte)?.idactecible))
+    {
+        <p>Acte cible : <a href="/actes/fiche?id=@((fiche.getBase() as Acte).idactecible)">@((fiche.getBase() as Acte).idactecible)</a></p>
+    }
+    @await Html.PartialAsync("~/Pages/Actes/inc/Personnes.cshtml", id)
     <br /><div class="box-footer">
         @if (cree)
         {
@@ -27,6 +66,13 @@
         else
         {
             <span>Acte définitif : ni modifiable, ni supprimable.</span>
+            @if (vise && cibleAdmissible)
+            {
+                @foreach (TypeActe typeCible in typesCibles)
+                {
+                    <a class="btn btn-primary" href="/actes/saisie?type=@Uri.EscapeDataString(typeCible.id)&amp;idactecible=@Uri.EscapeDataString(id)">@typeCible.nom</a>
+                }
+            }
         }
     </div><br />
 </div></div></div></div></div></div>

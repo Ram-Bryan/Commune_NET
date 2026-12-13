@@ -6,7 +6,7 @@
     var request = Request.Query.ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
     TypeActe critere = new();
     string[] criteres = { "id", "nom" };
-    string[] colonnes = { "id", "nom", "operation", "prix", "dureevalabilitemo", "nombrepersonnes", "ageminimum" };
+    string[] colonnes = { "id", "nom", "operation", "prix", "dureevaliditemois", "personnesmin", "personnesmax", "ageminimum" };
     PageRecherche pr = new(critere, request, criteres, Array.Empty<string>(), 4, colonnes, colonnes.Length);
     pr.setTitre("Types d'acte");
     pr.setLien(string.Empty);
@@ -16,7 +16,7 @@
     pr.getFormu().getChamp("operation")?.setLibelle("Opération");
     pr.creerObjetPage(colonnes, null);
     pr.getFormu().setAnotherButton("<a class='button button-primary' href='/type-actes/saisie'>Créer un type</a>");
-    pr.getTableau().setLibelleAffiche(new[] { "Code", "Nom", "Opération", "Prix", "Validité (mois)", "Personnes", "Âge minimum" });
+    pr.getTableau().setLibelleAffiche(new[] { "Code", "Nom", "Opération", "Prix", "Validité (mois)", "Personnes min.", "Personnes max.", "Âge minimum" });
     pr.getTableau().setLien(new[] { "/type-actes/fiche" });
     pr.getTableau().setColonneLien(new[] { "id" });
     pr.getTableau().setAttLien(new[] { "id" });

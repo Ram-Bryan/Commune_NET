@@ -12,4 +12,19 @@ public static class ConstanteCommune
     public const string TypeLegalisation = "LEGALISATION";
     public const string TypeDemenagement = "DEMENAGEMENT";
     public const string TypeCin = "CIN";
+
+    public static string Operation(OperationActe operation)
+    {
+        if (!Enum.IsDefined(operation))
+            throw new InvalidOperationException("Opération d'acte inconnue.");
+        return operation.ToString();
+    }
+
+    public static OperationActe ParseOperation(string operation)
+    {
+        if (!Enum.TryParse(operation?.Trim(), true, out OperationActe parsed)
+            || !Enum.IsDefined(parsed))
+            throw new InvalidOperationException("Opération d'acte inconnue : " + operation);
+        return parsed;
+    }
 }

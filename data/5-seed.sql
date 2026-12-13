@@ -12,15 +12,15 @@ INSERT INTO SEXE (id, libelle) VALUES ('SEX_F', 'Féminin');
 -- ----------------------------------------------------------------------------
 -- 2. TYPE_ACTE (9 codes stables)
 -- ----------------------------------------------------------------------------
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('NAISSANCE',     'Acte de naissance',           5000, NULL, 'NAISSANCE',     1, 1, NULL, 0, 0, 0, 0, 0, 0);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('DECES',         'Acte de décès',               5000, NULL, 'DECES',         1, 1, NULL, 1, 0, 0, 0, 0, 0);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('MARIAGE',       'Acte de mariage',            10000, NULL, 'MARIAGE',       2, 2, 18,   0, 0, 0, 0, 0, 0);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('DIVORCE',       'Acte de divorce',            10000, NULL, 'DIVORCE',       2, 2, NULL, 0, 0, 0, 0, 0, 0);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('RESIDENCE',     'Certificat de résidence',     2000, NULL, 'RESIDENCE',     1, 1, NULL, 0, 0, 0, 0, 0, 0);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('CERTIFICATION', 'Certification',               3000, NULL, 'CERTIFICATION', 1, 1, NULL, 0, 0, 1, 1, 1, 0);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('LEGALISATION',  'Légalisation',                3000, NULL, 'LEGALISATION',  1, 1, NULL, 0, 0, 1, 0, 0, 1);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('DEMENAGEMENT',  'Acte de déménagement',        5000, NULL, 'DEMENAGEMENT',  0, 10, NULL, 0, 1, 0, 0, 0, 0);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevalabilitemo, operation, nombrepersonnes, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, designationobligatoire, originalobligatoire, copieobligatoire, signataireobligatoire) VALUES ('CIN',           'Carte d''identité nationale', 10000, 120, 'CIN',            1, 1, 18,   0, 0, 0, 0, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('NAISSANCE',     'Acte de naissance',           5000, NULL, 'NAISSANCE',     1, 1,    1, NULL, 0, 0, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('DECES',         'Acte de décès',               5000, NULL, 'DECES',         1, 1,    1, NULL, 1, 0, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('MARIAGE',       'Acte de mariage',            10000, NULL, 'MARIAGE',       2, 2,    2, 18,   0, 0, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('DIVORCE',       'Acte de divorce',            10000, NULL, 'DIVORCE',       2, 2,    2, NULL, 0, 0, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('RESIDENCE',     'Certificat de résidence',     2000, NULL, 'RESIDENCE',     1, 1,    1, NULL, 0, 0, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('CERTIFICATION', 'Certification',               3000, NULL, 'CERTIFICATION', 1, 1,    1, NULL, 0, 0, 1, 1);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('LEGALISATION',  'Légalisation',                3000, NULL, 'LEGALISATION',  1, 1,    1, NULL, 0, 0, 1, 1);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('DEMENAGEMENT',  'Acte de déménagement',        5000, NULL, 'DEMENAGEMENT',  1, NULL, 1, NULL, 0, 1, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('CIN',           'Carte d''identité nationale', 10000, 120, 'CIN',            1, 1,    1, 18,   0, 0, 0, 0);
 
 -- ----------------------------------------------------------------------------
 -- 3. COMMUNE (5) — polygones rectangulaires simples, coordonnées [lon, lat]
@@ -208,46 +208,46 @@ VALUES ('MAR001', 'PER001', 'PER002', DATE '2008-06-15', NULL, NULL);
 --    et pour tester les écrans « fiche d'acte » / « fiche personne »
 -- ----------------------------------------------------------------------------
 -- ACT001 : acte de naissance visé pour PER003 (demandeur PER001)
-INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, designation, originalpresente, copiepresentee, signatairepresent)
-VALUES ('ACT001', 'NAISSANCE', 'COM001', 'PER001', DATE '2010-01-20', DATE '2010-01-10', 'LOG001', 5000, 11, '0', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, idactecible, designation)
+VALUES ('ACT001', 'NAISSANCE', 'COM001', 'PER001', DATE '2010-01-20', DATE '2010-01-10', 'LOG001', 5000, 11, '0', NULL, NULL, NULL, NULL);
 INSERT INTO ACTE_PERSONNE (id, idacte, idpersonne, etat, iduser) VALUES ('APE001', 'ACT001', 'PER003', 11, '0');
 
 -- ACT002 : certificat de résidence visé pour PER001
-INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, designation, originalpresente, copiepresentee, signatairepresent)
-VALUES ('ACT002', 'RESIDENCE', 'COM001', 'PER001', DATE '2024-01-15', NULL, NULL, 2000, 11, '0', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, idactecible, designation)
+VALUES ('ACT002', 'RESIDENCE', 'COM001', 'PER001', DATE '2024-01-15', NULL, NULL, 2000, 11, '0', NULL, NULL, NULL, NULL);
 INSERT INTO ACTE_PERSONNE (id, idacte, idpersonne, etat, iduser) VALUES ('APE002', 'ACT002', 'PER001', 11, '0');
 
 -- ACT003 : CIN visée pour PER005 (renouvelable — dateexpiration calculée)
-INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, designation, originalpresente, copiepresentee, signatairepresent)
-VALUES ('ACT003', 'CIN', 'COM001', 'PER005', DATE '2023-03-01', NULL, NULL, 10000, 11, '0', DATE '2033-03-01', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, idactecible, designation)
+VALUES ('ACT003', 'CIN', 'COM001', 'PER005', DATE '2023-03-01', NULL, NULL, 10000, 11, '0', DATE '2033-03-01', NULL, NULL, NULL);
 INSERT INTO ACTE_PERSONNE (id, idacte, idpersonne, etat, iduser) VALUES ('APE003', 'ACT003', 'PER005', 11, '0');
 
 -- ACT004 : acte de naissance visé pour PER004 (demandeur PER002) — COM001
-INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, designation, originalpresente, copiepresentee, signatairepresent)
-VALUES ('ACT004', 'NAISSANCE', 'COM001', 'PER002', DATE '2012-06-05', DATE '2012-05-30', 'LOG001', 5000, 11, '0', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, idactecible, designation)
+VALUES ('ACT004', 'NAISSANCE', 'COM001', 'PER002', DATE '2012-06-05', DATE '2012-05-30', 'LOG001', 5000, 11, '0', NULL, NULL, NULL, NULL);
 INSERT INTO ACTE_PERSONNE (id, idacte, idpersonne, etat, iduser) VALUES ('APE004', 'ACT004', 'PER004', 11, '0');
 
 -- ACT005 : certification visée (demandeur PER005, personne PER005)
-INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, designation, originalpresente, copiepresentee, signatairepresent)
-VALUES ('ACT005', 'CERTIFICATION', 'COM001', 'PER005', DATE '2024-02-10', NULL, NULL, 3000, 11, '0', NULL, NULL, 'Copie conforme du diplôme CEPE', 1, 1, NULL);
+INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, idactecible, designation)
+VALUES ('ACT005', 'CERTIFICATION', 'COM001', 'PER005', DATE '2024-02-10', NULL, NULL, 3000, 11, '0', NULL, NULL, 'ACT003', 'Copie conforme du diplôme CEPE');
 INSERT INTO ACTE_PERSONNE (id, idacte, idpersonne, etat, iduser) VALUES ('APE005', 'ACT005', 'PER005', 11, '0');
 
 -- ACT006 : acte de mariage visé à COM003 (PER010 x PER011, mariage ouvert MAR002)
-INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, designation, originalpresente, copiepresentee, signatairepresent)
-VALUES ('ACT006', 'MARIAGE', 'COM003', 'PER010', DATE '2020-09-12', DATE '2020-09-12', NULL, 10000, 11, '0', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, idactecible, designation)
+VALUES ('ACT006', 'MARIAGE', 'COM003', 'PER010', DATE '2020-09-12', DATE '2020-09-12', NULL, 10000, 11, '0', NULL, NULL, NULL, NULL);
 INSERT INTO ACTE_PERSONNE (id, idacte, idpersonne, etat, iduser) VALUES ('APE006', 'ACT006', 'PER010', 11, '0');
 INSERT INTO ACTE_PERSONNE (id, idacte, idpersonne, etat, iduser) VALUES ('APE007', 'ACT006', 'PER011', 11, '0');
 INSERT INTO MARIAGE (id, idconjoint1, idconjoint2, datedebut, idactedebut, idactefin)
 VALUES ('MAR002', 'PER010', 'PER011', DATE '2020-09-12', 'ACT006', NULL);
 
 -- ACT007 : certificat de résidence visé à COM004 (demandeur PER012)
-INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, designation, originalpresente, copiepresentee, signatairepresent)
-VALUES ('ACT007', 'RESIDENCE', 'COM004', 'PER012', DATE '2024-03-20', NULL, NULL, 2000, 11, '0', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, idactecible, designation)
+VALUES ('ACT007', 'RESIDENCE', 'COM004', 'PER012', DATE '2024-03-20', NULL, NULL, 2000, 11, '0', NULL, NULL, NULL, NULL);
 INSERT INTO ACTE_PERSONNE (id, idacte, idpersonne, etat, iduser) VALUES ('APE008', 'ACT007', 'PER012', 11, '0');
 
 -- ACT008 : CIN visée pour PER011 (COM003)
-INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, designation, originalpresente, copiepresentee, signatairepresent)
-VALUES ('ACT008', 'CIN', 'COM003', 'PER011', DATE '2024-04-05', NULL, NULL, 10000, 11, '0', DATE '2034-04-05', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, idactecible, designation)
+VALUES ('ACT008', 'CIN', 'COM003', 'PER011', DATE '2024-04-05', NULL, NULL, 10000, 11, '0', DATE '2034-04-05', NULL, NULL, NULL);
 INSERT INTO ACTE_PERSONNE (id, idacte, idpersonne, etat, iduser) VALUES ('APE009', 'ACT008', 'PER011', 11, '0');
 
 -- ----------------------------------------------------------------------------

@@ -8,7 +8,7 @@ namespace commune;
 /// ACTE_PERSONNE porte les personnes concernées (cf. docs/projet.md §3).
 /// Toutes les règles métier (création, modification, visa et effets) vivent ici.
 /// </summary>
-public sealed class Acte : ClassMere
+public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreator
 {
     private decimal _montant;
 
@@ -26,10 +26,8 @@ public sealed class Acte : ClassMere
     }
     public DateTime? dateexpiration { get; set; }
     public string idacteprecedent { get; set; }
+    public string idactecible { get; set; }
     public string designation { get; set; }
-    public int? originalpresente { get; set; }
-    public int? copiepresentee { get; set; }
-    public int? signatairepresent { get; set; }
 
     public Acte()
     {
@@ -50,67 +48,66 @@ public sealed class Acte : ClassMere
         id = makePK(connection);
     }
 
-    public static bool EstOperation(DbConnection connection, string idType, string operation)
+    public static Acte CreerCertificationOuLegalisation(DbConnection connection, string user, string idType,
+        string idCible, string designation, bool attestation)
     {
-        return TypeActe.Get(connection, idType)?.operation == operation;
+        TypeActe type = RequireType(connection, idType);
+        if (type.ciblepossible != 1)
+            throw new InvalidOperationException("Ce type d'acte ne permet pas de viser une cible.");
+        if (type.attestationobligatoire == 1 && !attestation)
+            throw new InvalidOperationException("L'attestation est obligatoire pour ce type d'acte.");
+        if (string.IsNullOrWhiteSpace(idCible) && string.IsNullOrWhiteSpace(designation))
+            throw new InvalidOperationException("Une cible ou une désignation est obligatoire.");
+
+        Acte cible = string.IsNullOrWhiteSpace(idCible) ? null : RequireCibleValidee(connection, idCible);
+        Acte nouvelActe = new()
+        {
+            idtypeacte = type.id,
+            idcommune = cible?.idcommune,
+            iddemandeur = cible?.iddemandeur,
+            dateacte = DateTime.Today,
+            dateevenement = cible?.dateevenement ?? cible?.dateacte,
+            idactecible = cible?.id,
+            designation = designation?.Trim()
+        };
+        if (cible != null)
+            nouvelActe.setFille(PersonneIds(connection, cible.id)
+                .Select(idPersonne => new ActePersonne { idpersonne = idPersonne }).ToArray());
+        nouvelActe.createObject(user, connection);
+        return nouvelActe;
     }
 
-    public static Acte CreerMariageExterieur(
-        DbConnection connection,
-        string user,
-        Acte mariage,
-        string idEpouxResident,
-        string nom,
-        string prenom,
-        string idSexe,
-        string dateNaissance,
-        string lieuNaissance,
-        string idLogementDestination)
+    public void ValidateRequest(IReadOnlyDictionary<string, string> request, DbConnection connection)
     {
-        TypeActe typeMariage = mariage == null ? null : TypeActe.Get(connection, mariage.idtypeacte);
-        if (mariage == null || typeMariage?.operation != "MARIAGE")
-            throw new InvalidOperationException("L'acte principal doit être un mariage.");
-        if (string.IsNullOrWhiteSpace(idEpouxResident))
-            throw new InvalidOperationException("L'époux résident doit être sélectionné.");
-        if (string.IsNullOrWhiteSpace(idLogementDestination))
-            throw new InvalidOperationException("Le logement de destination est obligatoire.");
-        if (string.IsNullOrWhiteSpace(nom) || string.IsNullOrWhiteSpace(idSexe)
-            || !DateTime.TryParseExact(dateNaissance, new[] { "yyyy-MM-dd", "dd/MM/yyyy" },
-                System.Globalization.CultureInfo.GetCultureInfo("fr-FR"),
-                System.Globalization.DateTimeStyles.None, out DateTime naissance))
-            throw new InvalidOperationException("Nom, sexe et date de naissance sont obligatoires pour l'époux extérieur.");
+        if (!request.TryGetValue("idtypeacte", out string typeSelectionne)
+            || string.IsNullOrWhiteSpace(typeSelectionne))
+            throw new InvalidOperationException("Sélectionnez un type d'acte valide.");
+        idtypeacte = typeSelectionne.Trim();
+        TypeActe type = RequireType(connection, idtypeacte);
+        bool attestation = request.TryGetValue("attestation", out string value)
+            && string.Equals(value, "1", StringComparison.Ordinal);
+        if (type.attestationobligatoire == 1 && !attestation)
+            throw new InvalidOperationException("L'attestation est obligatoire pour ce type d'acte.");
+    }
 
-        Personne epoux = new()
+    public ClassMAPTable CreateFromRequest(string user, DbConnection connection,
+        IReadOnlyDictionary<string, string> request, ClassMAPTable[] children)
+    {
+        children ??= Array.Empty<ClassMAPTable>();
+        if (request.TryGetValue("idtypeacte", out string typeSelectionne)
+            && !string.IsNullOrWhiteSpace(typeSelectionne))
+            idtypeacte = typeSelectionne.Trim();
+        TypeActe typeActe = RequireType(connection, idtypeacte);
+        if (typeActe.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible))
         {
-            nom = nom.Trim(),
-            prenom = prenom?.Trim(),
-            idsexe = idSexe.Trim(),
-            datenaissance = naissance,
-            lieunaissance = lieuNaissance?.Trim()
-        };
-        epoux.createObject(user, connection);
-        mariage.setFille(new[]
-        {
-            new ActePersonne { idpersonne = idEpouxResident },
-            new ActePersonne { idpersonne = epoux.id }
-        });
-        mariage.createObject(user, connection);
+            bool attestation = request.TryGetValue("attestation", out string attestationValue)
+                && string.Equals(attestationValue, "1", StringComparison.Ordinal);
+            return CreerCertificationOuLegalisation(connection, user, idtypeacte, idactecible,
+                designation, attestation);
+        }
 
-        TypeActe typeDemenagement = TypeActe.GetOperation(connection, "DEMENAGEMENT")
-            ?? throw new InvalidOperationException("Le type DEMENAGEMENT est absent.");
-        Acte demenagement = new()
-        {
-            idtypeacte = typeDemenagement.id,
-            idcommune = mariage.idcommune,
-            iddemandeur = mariage.iddemandeur,
-            dateacte = mariage.dateacte,
-            dateevenement = mariage.dateevenement,
-            idlogement = idLogementDestination,
-            montant = typeDemenagement.prix
-        };
-        demenagement.setFille(new[] { new ActePersonne { idpersonne = epoux.id } });
-        demenagement.createObject(user, connection);
-        return mariage;
+        setFille(children.Cast<ClassFille>().ToArray());
+        return createObject(user, connection);
     }
 
     /// <summary>Un acte visé est définitif : l'annulation du visa est interdite (§4).</summary>
@@ -127,6 +124,7 @@ public sealed class Acte : ClassMere
     {
         List<string> ids = NormalizePersonnes(c, FilleIds());
         TypeActe type = RequireType(c, idtypeacte);
+        idtypeacte = type.id;
         Prepare(c, type, ids, creation: true);
         CheckStructure(type, ids);
         CheckConditionalFields(this, type);
@@ -158,6 +156,7 @@ public sealed class Acte : ClassMere
             ? PersonneIds(c, id)
             : NormalizePersonnes(c, nouvellesPersonnes.Select(lien => lien.idpersonne));
         TypeActe type = RequireType(c, idtypeacte);
+        idtypeacte = type.id;
         Prepare(c, type, ids, creation: false);
         CheckStructure(type, ids);
         CheckConditionalFields(this, type);
@@ -233,9 +232,9 @@ public sealed class Acte : ClassMere
         string user)
     {
         DateTime dateEffet = acte.DateEvenementEffective;
-        switch (type.operation)
+        switch (ConstanteCommune.ParseOperation(type.operation))
         {
-            case "NAISSANCE":
+            case OperationActe.NAISSANCE:
             {
                 Personne bebe = personnes[0];
                 string idLogement = acte.idlogement;
@@ -254,7 +253,7 @@ public sealed class Acte : ClassMere
                 InsertResidence(connection, bebe.id, idLogement, bebe.datenaissance ?? dateEffet, acte.id, user);
                 break;
             }
-            case "DECES":
+            case OperationActe.DECES:
             {
                 Personne defunt = personnes[0];
                 defunt.datedeces = dateEffet;
@@ -267,7 +266,7 @@ public sealed class Acte : ClassMere
                 }
                 break;
             }
-            case "MARIAGE":
+            case OperationActe.MARIAGE:
             {
                 Personne un = personnes[0];
                 Personne deux = personnes[1];
@@ -283,7 +282,7 @@ public sealed class Acte : ClassMere
                 mariage.createObject(user, connection);
                 break;
             }
-            case "DIVORCE":
+            case OperationActe.DIVORCE:
             {
                 Mariage mariage = MariageEntre(connection, personnes[0].id, personnes[1].id)
                     ?? throw new InvalidOperationException("Aucun mariage ouvert entre ces deux personnes.");
@@ -291,7 +290,7 @@ public sealed class Acte : ClassMere
                 mariage.updateObject(user, connection);
                 break;
             }
-            case "DEMENAGEMENT":
+            case OperationActe.DEMENAGEMENT:
             {
                 foreach (Personne personne in personnes)
                     InsertResidence(connection, personne.id, acte.idlogement, dateEffet, acte.id, user);
@@ -311,16 +310,16 @@ public sealed class Acte : ClassMere
         foreach (Personne personne in personnes)
         {
             if (personne.datedeces.HasValue
-                && type.operation != "DECES"
-                && type.operation != "DIVORCE")
+                && ConstanteCommune.ParseOperation(type.operation) is not OperationActe.DECES
+                    and not OperationActe.DIVORCE)
             {
                 throw new InvalidOperationException($"La personne {Nom(personne)} est décédée : aucun nouvel acte ne peut la concerner.");
             }
         }
 
-        switch (type.operation)
+        switch (ConstanteCommune.ParseOperation(type.operation))
         {
-            case "NAISSANCE":
+            case OperationActe.NAISSANCE:
             {
                 Personne bebe = personnes[0];
                 if (ExisteActeEtat(connection, bebe.id, type.id, ApjCore.Constante.ConstanteEtat.getEtatValider(), acte.id))
@@ -328,7 +327,7 @@ public sealed class Acte : ClassMere
                 ControlerParents(connection, bebe, acte, dateEffet);
                 break;
             }
-            case "DECES":
+            case OperationActe.DECES:
             {
                 Personne defunt = personnes[0];
                 if (defunt.datedeces.HasValue)
@@ -339,7 +338,7 @@ public sealed class Acte : ClassMere
                     throw new InvalidOperationException("La date du décès ne peut pas précéder la naissance.");
                 break;
             }
-            case "MARIAGE":
+            case OperationActe.MARIAGE:
             {
                 Personne un = personnes[0];
                 Personne deux = personnes[1];
@@ -361,16 +360,16 @@ public sealed class Acte : ClassMere
                 }
                 break;
             }
-            case "DIVORCE":
+            case OperationActe.DIVORCE:
             {
                 if (MariageEntre(connection, personnes[0].id, personnes[1].id) == null)
                     throw new InvalidOperationException("Aucun mariage ouvert n'existe entre ces deux personnes.");
                 break;
             }
-            case "DEMENAGEMENT":
+            case OperationActe.DEMENAGEMENT:
                 ControlerDemenagement(connection, acte, personnes, dateEffet);
                 break;
-            case "RESIDENCE":
+            case OperationActe.RESIDENCE:
             {
                 Personne titulaire = personnes[0];
                 if (titulaire.datedeces.HasValue)
@@ -379,13 +378,16 @@ public sealed class Acte : ClassMere
                     throw new InvalidOperationException("Le titulaire n'a aucune résidence actuelle.");
                 break;
             }
-            case "LEGALISATION":
+            case OperationActe.CERTIFICATION:
+            case OperationActe.LEGALISATION:
             {
+                if (type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(acte.idactecible))
+                    RequireCibleValidee(connection, acte.idactecible);
                 if (personnes[0].datedeces.HasValue)
-                    throw new InvalidOperationException("Le signataire doit être vivant.");
+                    throw new InvalidOperationException("La personne concernée doit être vivante.");
                 break;
             }
-            case "CIN":
+            case OperationActe.CIN:
             {
                 Personne titulaire = personnes[0];
                 if (titulaire.datedeces.HasValue)
@@ -512,6 +514,38 @@ public sealed class Acte : ClassMere
 
     private void Prepare(DbConnection connection, TypeActe type, List<string> ids, bool creation)
     {
+        OperationActe operation = ConstanteCommune.ParseOperation(type.operation);
+        if (string.IsNullOrWhiteSpace(idlogement)) idlogement = null;
+        if (string.IsNullOrWhiteSpace(idacteprecedent)) idacteprecedent = null;
+        if (string.IsNullOrWhiteSpace(idactecible)) idactecible = null;
+        designation = string.IsNullOrWhiteSpace(designation) ? null : designation.Trim();
+
+        if (type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible))
+        {
+            Acte cible = RequireCibleValidee(connection, idactecible);
+            idcommune = cible.idcommune;
+            iddemandeur = cible.iddemandeur;
+            dateevenement = cible.dateevenement ?? cible.dateacte;
+        }
+        else if (type.ciblepossible != 1)
+        {
+            idactecible = null;
+            designation = null;
+        }
+
+        if (operation is not (OperationActe.NAISSANCE or OperationActe.DECES or OperationActe.MARIAGE
+            or OperationActe.DIVORCE or OperationActe.DEMENAGEMENT or OperationActe.CERTIFICATION
+            or OperationActe.LEGALISATION))
+            dateevenement = null;
+        if (operation is not (OperationActe.NAISSANCE or OperationActe.DEMENAGEMENT))
+            idlogement = null;
+        if (operation != OperationActe.CIN)
+        {
+            idacteprecedent = null;
+            dateexpiration = null;
+        }
+
+        dateacte ??= DateTime.Today;
         if (string.IsNullOrWhiteSpace(idcommune))
             throw new InvalidOperationException("La commune qui délivre l'acte est obligatoire.");
         if (string.IsNullOrWhiteSpace(iddemandeur))
@@ -519,21 +553,19 @@ public sealed class Acte : ClassMere
         if (Personne.Get(connection, iddemandeur) == null)
             throw new InvalidOperationException("Le demandeur doit être une personne enregistrée.");
 
-        dateacte ??= DateTime.Today;
         if (!dateevenement.HasValue && type.dateevenementobligatoire == 1)
             throw new InvalidOperationException("La date de l'événement est obligatoire pour ce type d'acte.");
         if (dateevenement.HasValue && dateevenement > dateacte)
             throw new InvalidOperationException("La date de l'événement ne peut pas être postérieure à la date de l'acte.");
-        if (idlogement == string.Empty) idlogement = null;
-        if (idacteprecedent == string.Empty) idacteprecedent = null;
 
         if (creation)
             montant = type.prix;
 
-        if (type.operation == "CIN" && ids.Count > 0)
+        if (operation == OperationActe.CIN && ids.Count > 0)
         {
-            if (type.dureevalabilitemo.HasValue && type.dureevalabilitemo.Value > 0)
-                dateexpiration = dateacte.Value.AddMonths(type.dureevalabilitemo.Value);
+            dateexpiration = null;
+            if (type.dureevaliditemois.HasValue && type.dureevaliditemois.Value > 0)
+                dateexpiration = dateacte.Value.AddMonths(type.dureevaliditemois.Value);
             if (string.IsNullOrWhiteSpace(idacteprecedent))
                 idacteprecedent = DernierActeTypeVise(connection, ids[0], type.id, id);
             if (!string.IsNullOrWhiteSpace(idacteprecedent)
@@ -550,22 +582,30 @@ public sealed class Acte : ClassMere
         if (ids.Count == 0)
             throw new InvalidOperationException("Au moins une personne concernée est obligatoire.");
 
-        if (type.nombrepersonnes > 0 && ids.Count != type.nombrepersonnes)
-            throw new InvalidOperationException($"Ce type d'acte concerne exactement {type.nombrepersonnes} personne(s).");
+        if (ids.Count < type.personnesmin || (type.personnesmax.HasValue && ids.Count > type.personnesmax.Value))
+            throw new InvalidOperationException($"Ce type d'acte concerne entre {type.personnesmin} et " +
+                (type.personnesmax?.ToString() ?? "un nombre illimité") + " personne(s).");
     }
 
     private static void CheckConditionalFields(Acte acte, TypeActe type)
     {
         if (type.logementobligatoire == 1 && string.IsNullOrWhiteSpace(acte.idlogement))
             throw new InvalidOperationException("Le logement de destination est obligatoire pour un déménagement.");
-        if (type.designationobligatoire == 1 && string.IsNullOrWhiteSpace(acte.designation))
-            throw new InvalidOperationException("La désignation du document est obligatoire.");
-        if (type.originalobligatoire == 1 && acte.originalpresente != 1)
-            throw new InvalidOperationException("L'original doit être présenté.");
-        if (type.copieobligatoire == 1 && acte.copiepresentee != 1)
-            throw new InvalidOperationException("La copie doit être présentée.");
-        if (type.signataireobligatoire == 1 && acte.signatairepresent != 1)
-            throw new InvalidOperationException("Le signataire doit être présent.");
+        if (type.ciblepossible == 1 && string.IsNullOrWhiteSpace(acte.idactecible)
+            && string.IsNullOrWhiteSpace(acte.designation))
+            throw new InvalidOperationException("Une cible ou une désignation est obligatoire.");
+    }
+
+    private static Acte RequireCibleValidee(DbConnection connection, string idCible)
+    {
+        Acte cible = GetBrut(connection, idCible)
+            ?? throw new InvalidOperationException("L'acte cible est introuvable.");
+        if (cible.etat != ApjCore.Constante.ConstanteEtat.getEtatValider())
+            throw new InvalidOperationException("L'acte cible doit être visé.");
+        OperationActe operationCible = ConstanteCommune.ParseOperation(RequireType(connection, cible.idtypeacte).operation);
+        if (operationCible is OperationActe.CERTIFICATION or OperationActe.LEGALISATION)
+            throw new InvalidOperationException("Une certification ou légalisation ne peut pas être une cible.");
+        return cible;
     }
 
     private void CreerActesNecessaires(DbConnection connection, Acte acte, List<string> ids, string user,
@@ -811,7 +851,7 @@ public sealed class Acte : ClassMere
 
     private const string SqlSelectActe =
         "SELECT id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, " +
-        "dateexpiration, idacteprecedent, designation, originalpresente, copiepresentee, signatairepresent FROM acte";
+        "dateexpiration, idacteprecedent, idactecible, designation FROM acte";
 
     /// <summary>Date du fait : DATE_EVENEMENT, à défaut DATE_ACTE (§3).</summary>
     public DateTime DateEvenementEffective => dateevenement ?? dateacte ?? DateTime.Today;
@@ -836,12 +876,8 @@ public sealed class Acte : ClassMere
     public void setDateexpiration(DateTime? value) => dateexpiration = value;
     public string getIdacteprecedent() => idacteprecedent;
     public void setIdacteprecedent(string value) => idacteprecedent = value;
+    public string getIdactecible() => idactecible;
+    public void setIdactecible(string value) => idactecible = value;
     public string getDesignation() => designation;
     public void setDesignation(string value) => designation = value;
-    public int? getOriginalpresente() => originalpresente;
-    public void setOriginalpresente(int? value) => originalpresente = value;
-    public int? getCopiepresentee() => copiepresentee;
-    public void setCopiepresentee(int? value) => copiepresentee = value;
-    public int? getSignatairepresent() => signatairepresent;
-    public void setSignatairepresent(int? value) => signatairepresent = value;
 }

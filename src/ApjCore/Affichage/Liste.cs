@@ -49,11 +49,12 @@ namespace ApjCore.Affichage
         {
             string name = WebUtility.HtmlEncode(getNom() ?? string.Empty);
             if (!getVisible()) return "<input type='hidden' name='" + name + "' value='" + WebUtility.HtmlEncode(getValeur()) + "' />";
+            string required = getObligatoire() ? " required" : string.Empty;
             StringBuilder html = new StringBuilder();
             html.Append("<div class='mb-3'><label class='form-label' for='").Append(name).Append("'>")
                 .Append(WebUtility.HtmlEncode(getLibelle() ?? getNom() ?? string.Empty)).Append("</label><select class='")
                 .Append(WebUtility.HtmlEncode(getCss() ?? string.Empty)).Append("' id='").Append(name)
-                .Append("' name='").Append(name).Append("'><option value=''></option>");
+                .Append("' name='").Append(name).Append("'").Append(required).Append("><option value=''></option>");
             foreach (ClassMAPTable option in baseListe)
             {
                 string text = Convert.ToString(CGenUtil.getValeurFieldByMethod(option, colAffiche)) ?? string.Empty;

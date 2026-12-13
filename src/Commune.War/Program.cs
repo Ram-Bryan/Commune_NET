@@ -1,4 +1,5 @@
 using System.Net;
+using System.Data.Common;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using ApjCore.Utilitaire;
@@ -42,6 +43,9 @@ if (string.IsNullOrWhiteSpace(oracleConnection)
         "Oracle non configuré. Définissez APJ_ORACLE_CONNECTION_STRING ou ConnectionStrings:Oracle.");
 }
 UtilDB.ConnectionFactory = () => new OracleConnection(oracleConnection);
+
+using (DbConnection connection = new UtilDB().GetConn())
+    TypeActe.VerifierRegistre(connection);
 
 var app = builder.Build();
 
@@ -123,6 +127,22 @@ app.MapGet("/personnes/famille-liee", (HttpRequest request) =>
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     return Results.Json(ids);
+}).RequireAuthorization();
+
+app.MapGet("/personnes/relations-mariage", (HttpRequest request) =>
+{
+    if (ConstanteCommune.ParseOperation(request.Query["operation"]) != OperationActe.MARIAGE)
+        return Results.BadRequest();
+    string reference = request.Query["reference"].ToString();
+    string candidate = request.Query["candidate"].ToString();
+    if (string.IsNullOrWhiteSpace(reference) || string.IsNullOrWhiteSpace(candidate))
+        return Results.BadRequest();
+    using var connection = new UtilDB().GetConn();
+    return Results.Json(new
+    {
+        dejaMarie = Personne.AUnMariageOuvert(connection, candidate),
+        parentEnfant = Personne.SontParentEtEnfant(connection, reference, candidate)
+    });
 }).RequireAuthorization();
 
 app.Run();

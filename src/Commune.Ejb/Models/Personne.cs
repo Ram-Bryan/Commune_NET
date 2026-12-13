@@ -190,6 +190,20 @@ public sealed class Personne : ClassMAPTable
             "ORDER BY CASE lien WHEN 'CONJOINT' THEN 0 ELSE 1 END, datenaissance, idmembre", idPersonne);
     }
 
+    public static bool AUnMariageOuvert(DbConnection connection, string idPersonne)
+    {
+        return Count(connection,
+            "SELECT COUNT(*) FROM mariage WHERE idactefin IS NULL AND (idconjoint1 = ? OR idconjoint2 = ?)",
+            idPersonne, idPersonne) > 0;
+    }
+
+    public static bool SontParentEtEnfant(DbConnection connection, string id1, string id2)
+    {
+        return Count(connection,
+            "SELECT COUNT(*) FROM personne WHERE (id = ? AND (idpere = ? OR idmere = ?)) " +
+            "OR (id = ? AND (idpere = ? OR idmere = ?))", id1, id2, id2, id2, id1, id1) > 0;
+    }
+
     private void ControlerParents()
     {
         if (!string.IsNullOrWhiteSpace(id) && (idpere == id || idmere == id))

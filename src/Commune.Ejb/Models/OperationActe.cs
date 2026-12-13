@@ -15,12 +15,6 @@ public enum OperationActe
 
 public static class OperationActeRegistry
 {
-    public static string Operation(OperationActe operation) => operation.ToString();
-
-    public static OperationActe? Parse(string operation)
-    {
-        return Enum.TryParse(operation?.Trim(), true, out OperationActe parsed)
-            ? parsed
-            : null;
-    }
+    public static string Operation(OperationActe operation) => ConstanteCommune.Operation(operation);
+    public static OperationActe Parse(string operation) => ConstanteCommune.ParseOperation(operation);
 }

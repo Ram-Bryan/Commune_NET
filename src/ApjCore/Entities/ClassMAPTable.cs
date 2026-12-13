@@ -922,6 +922,24 @@ namespace ApjCore.Bean
                 {
                     addParameter(stmt, fieldlist[i], getValField(fieldlist[i]));
                 }
+                string tableCourante = getNomTable();
+                bool debugActe = string.Equals(tableCourante, "acte", StringComparison.OrdinalIgnoreCase);
+                bool debugActePersonne = string.Equals(tableCourante, "acte_personne", StringComparison.OrdinalIgnoreCase);
+                if (debugActe || debugActePersonne)
+                {
+                    string prefixeLog = debugActe ? "[ACTE-INSERT]" : "[ACTE-PERSONNE-INSERT]";
+                    Console.Error.WriteLine(prefixeLog + " SQL: " + stmt.CommandText);
+                    for (int i = 0; i < fieldlist.Length; i++)
+                    {
+                        DbParameter parameter = (DbParameter)stmt.Parameters[i];
+                        object value = parameter.Value;
+                        bool isNull = value == null || value == DBNull.Value;
+                        string detail = debugActe && string.Equals(fieldlist[i].Name, "idtypeacte", StringComparison.OrdinalIgnoreCase)
+                            ? (isNull ? "NULL" : Convert.ToString(value, CultureInfo.InvariantCulture))
+                            : (isNull ? "NULL" : "<present>");
+                        Console.Error.WriteLine($"{prefixeLog} {parameter.ParameterName} {fieldlist[i].Name}={detail}");
+                    }
+                }
                 int retour = stmt.ExecuteNonQuery();
                 if (retour == 0)
                 {

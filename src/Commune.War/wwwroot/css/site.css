@@ -63,6 +63,16 @@
     white-space: nowrap;
 }
 .personne-foyer-lie[hidden] { display: none; }
+.personne-relation-alerte {
+    display: inline-flex;
+    align-items: center;
+    margin-left: .5rem;
+    color: var(--rouge);
+    font-size: .78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.personne-relation-alerte[hidden] { display: none; }
 
 * { box-sizing: border-box; }
 

@@ -17,10 +17,8 @@ public sealed class ActeLib : ClassMAPTable
     public string iduser { get; set; }
     public DateTime? dateexpiration { get; set; }
     public string idacteprecedent { get; set; }
+    public string idactecible { get; set; }
     public string designation { get; set; }
-    public int? originalpresente { get; set; }
-    public int? copiepresentee { get; set; }
-    public int? signatairepresent { get; set; }
     public string typeactelib { get; set; }
     public string communelib { get; set; }
     public string demandeurlib { get; set; }
@@ -55,14 +53,10 @@ public sealed class ActeLib : ClassMAPTable
     public void setDateexpiration(DateTime? value) => dateexpiration = value;
     public string getIdacteprecedent() => idacteprecedent;
     public void setIdacteprecedent(string value) => idacteprecedent = value;
+    public string getIdactecible() => idactecible;
+    public void setIdactecible(string value) => idactecible = value;
     public string getDesignation() => designation;
     public void setDesignation(string value) => designation = value;
-    public int? getOriginalpresente() => originalpresente;
-    public void setOriginalpresente(int? value) => originalpresente = value;
-    public int? getCopiepresentee() => copiepresentee;
-    public void setCopiepresentee(int? value) => copiepresentee = value;
-    public int? getSignatairepresent() => signatairepresent;
-    public void setSignatairepresent(int? value) => signatairepresent = value;
     public string getTypeactelib() => typeactelib;
     public void setTypeactelib(string value) => typeactelib = value;
     public string getCommunelib() => communelib;

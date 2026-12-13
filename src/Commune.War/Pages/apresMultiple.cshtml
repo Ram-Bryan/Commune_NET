@@ -12,7 +12,7 @@
     if (HttpContext.Request.HasFormContentType)
     {
         foreach (var item in HttpContext.Request.Form)
-            if (!request.ContainsKey(item.Key)) request[item.Key] = item.Value.ToString();
+            request[item.Key] = item.Value.ToString();
     }
     string Get(string name) => request.TryGetValue(name, out string value) ? value : string.Empty;
     string error = null;
@@ -68,7 +68,9 @@
             if (!string.IsNullOrWhiteSpace(classeFille))
             {
                 fille = (ClassMAPTable)Activator.CreateInstance(ResolveType(classeFille));
-                if (!string.IsNullOrWhiteSpace(nomtable)) fille.setNomTable(nomtable);
+                if (!string.IsNullOrWhiteSpace(nomtable)
+                    && (mere is not ClassMere mereAvecFille || string.IsNullOrWhiteSpace(mereAvecFille.getLiaisonFille())))
+                    fille.setNomTable(nomtable);
             }
 
             switch (acte.ToLowerInvariant())
@@ -76,22 +78,27 @@
                 case "insertsanscontrole":
                 case "insert":
                 {
-                    string typeFixe = Get("typefixe");
-                    if (string.IsNullOrWhiteSpace(typeFixe)) typeFixe = Get("idtypeacte");
-                    if (!string.IsNullOrWhiteSpace(typeFixe))
+                    if (mere is IRequestModelCreator)
                     {
-                            if (TypeActe.Get(connection, typeFixe) == null)
-                            throw new InvalidOperationException("Type d'acte inconnu.");
-                        request["idtypeacte"] = typeFixe;
+                        string typeActe = Get("typefixe");
+                        if (string.IsNullOrWhiteSpace(typeActe)) typeActe = Get("idtypeacte");
+                        if (string.IsNullOrWhiteSpace(typeActe) || TypeActe.Get(connection, typeActe) == null)
+                            throw new InvalidOperationException("Sélectionnez un type d'acte valide.");
+                        request["idtypeacte"] = typeActe;
                     }
                     RequireFille(fille, classeFille);
                     PageInsertMultiple page = new PageInsertMultiple(mere, fille, request, nbLine, tId);
                     ClassMere mereValue = (ClassMere)page.getObjectAvecValeur();
+                    if (mereValue is IRequestModelCreator)
+                        mereValue.setValChamp("idtypeacte", Get("idtypeacte"));
                     ClassMAPTable[] filles = string.Equals(acte, "insertsanscontrole", StringComparison.OrdinalIgnoreCase)
                         ? page.getObjectFilleAvecValeurSansControle()
                         : page.getObjectFilleAvecValeur();
-                    foreach (ClassMAPTable child in filles)
-                        if (!string.IsNullOrWhiteSpace(nomtable)) child.setNomTable(nomtable);
+                    if (string.IsNullOrWhiteSpace(mereValue.getLiaisonFille()))
+                    {
+                        foreach (ClassMAPTable child in filles)
+                            if (!string.IsNullOrWhiteSpace(nomtable)) child.setNomTable(nomtable);
+                    }
 
                     if (mereValue is ClassEtat etatMere)
                     {
@@ -99,17 +106,11 @@
                         mereValue.setValChamp("iduser", "0");
                     }
 
+                    if (mereValue is IRequestModelValidator requestValidator)
+                        requestValidator.ValidateRequest(request, connection);
                     ClassMAPTable created;
-                    if (Get("epouxexterieur") == "1"
-                        && Acte.EstOperation(connection, typeFixe, "MARIAGE"))
-                    {
-                        if (mereValue is not Acte acteMariage || filles.Length != 1)
-                            throw new InvalidOperationException("Pour un mariage extérieur, sélectionnez uniquement l'époux résident.");
-                        string idEpouxResident = filles[0].getValInsert("idpersonne")?.ToString();
-                        created = Acte.CreerMariageExterieur(connection, userEJB.getUser().getTuppleID(), acteMariage,
-                            idEpouxResident, Get("epouxnom"), Get("epouxprenom"), Get("epouxidsexe"),
-                            Get("epouxdatenaissance"), Get("epouxlieunaissance"), Get("epouxlogement"));
-                    }
+                    if (mereValue is IRequestModelCreator requestCreator)
+                        created = requestCreator.CreateFromRequest(userEJB.getUser().getTuppleID(), connection, request, filles);
                     else if (!string.IsNullOrWhiteSpace(mereValue.getLiaisonFille()))
                     {
                         mereValue.setFille(filles.Cast<ClassFille>().ToArray());
@@ -133,17 +134,19 @@
                 case "updatesanscontrole":
                 case "interview":
                 {
-                    string typeFixe = Get("typefixe");
-                    if (string.IsNullOrWhiteSpace(typeFixe)) typeFixe = Get("idtypeacte");
-                    if (!string.IsNullOrWhiteSpace(typeFixe))
+                    if (mere is IRequestModelCreator)
                     {
-                            if (TypeActe.Get(connection, typeFixe) == null)
-                            throw new InvalidOperationException("Type d'acte inconnu.");
-                        request["idtypeacte"] = typeFixe;
+                        string typeActe = Get("typefixe");
+                        if (string.IsNullOrWhiteSpace(typeActe)) typeActe = Get("idtypeacte");
+                        if (string.IsNullOrWhiteSpace(typeActe) || TypeActe.Get(connection, typeActe) == null)
+                            throw new InvalidOperationException("Sélectionnez un type d'acte valide.");
+                        request["idtypeacte"] = typeActe;
                     }
                     RequireFille(fille, classeFille);
                     PageInsertMultiple page = new PageInsertMultiple(mere, fille, request, nbLine, tId);
                     ClassMere mereValue = (ClassMere)page.getObjectAvecValeur();
+                    if (mereValue is IRequestModelCreator)
+                        mereValue.setValChamp("idtypeacte", Get("idtypeacte"));
                     ClassMAPTable[] filles = string.Equals(acte, "updatesanscontrole", StringComparison.OrdinalIgnoreCase)
                         ? page.getObjectFilleAvecValeurSansControle()
                         : page.getObjectFilleAvecValeur();
@@ -151,12 +154,17 @@
                     if (string.Equals(acte, "interview", StringComparison.OrdinalIgnoreCase) && mereValue is ClassEtat etatMere)
                         etatMere.setEtat(ApjCore.Constante.ConstanteEtat.getEtatInterviewe());
 
-                    foreach (ClassMAPTable child in filles)
-                        if (!string.IsNullOrWhiteSpace(nomtable)) child.setNomTable(nomtable);
-                    if (mereValue is Acte acteValue)
+                    if (string.IsNullOrWhiteSpace(mereValue.getLiaisonFille()))
                     {
-                        acteValue.setFille(filles.Cast<ClassFille>().ToArray());
-                        userEJB.updateObject(acteValue, connection);
+                        foreach (ClassMAPTable child in filles)
+                            if (!string.IsNullOrWhiteSpace(nomtable)) child.setNomTable(nomtable);
+                    }
+                    if (mereValue is IRequestModelValidator requestValidator)
+                        requestValidator.ValidateRequest(request, connection);
+                    if (!string.IsNullOrWhiteSpace(mereValue.getLiaisonFille()))
+                    {
+                        mereValue.setFille(filles.Cast<ClassFille>().ToArray());
+                        userEJB.updateObject(mereValue, connection);
                     }
                     else
                     {

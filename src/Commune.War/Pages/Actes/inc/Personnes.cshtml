@@ -1,0 +1,25 @@
+@model string
+@using commune
+@using ApjCore.Utilitaire
+@using System.Data.Common
+@{
+    List<PersonneLib> personnes;
+    using (DbConnection connection = new UtilDB().GetConn())
+        personnes = Acte.Personnes(connection, Model);
+}
+<section class="section-detail" aria-labelledby="acte-personnes">
+    <h2 id="acte-personnes">Personnes concernées</h2>
+    @if (personnes.Count == 0)
+    {
+        <p class="vide">Aucune personne associée à cet acte.</p>
+    }
+    else
+    {
+        <ul class="liste-simple">
+            @foreach (PersonneLib personne in personnes)
+            {
+                <li><a href="/personnes/fiche?id=@personne.id">@personne.nomcomplet</a></li>
+            }
+        </ul>
+    }
+</section>
