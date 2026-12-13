@@ -1,6 +1,111 @@
 "use strict";
 
 /* ------------------------------------------------------------------ */
+/* Autocomplete APJ                                                   */
+/* ------------------------------------------------------------------ */
+(function () {
+    function initialiserAutocompletion() {
+        document.querySelectorAll("input[data-ac-classe]").forEach(function (champ) {
+            if (champ.dataset.acInitialise === "true") return;
+            const conteneur = champ.parentElement;
+            const valeurCachee = document.getElementById(champ.dataset.acHidden);
+            if (!conteneur || !valeurCachee) return;
+            champ.dataset.acInitialise = "true";
+
+            conteneur.classList.add("autocomplete-apj");
+            const resultats = document.createElement("div");
+            resultats.className = "autocomplete-apj__resultats";
+            resultats.hidden = true;
+            conteneur.appendChild(resultats);
+
+            let requeteCourante = 0;
+
+            function fermer() {
+                resultats.replaceChildren();
+                resultats.hidden = true;
+            }
+
+            function choisir(option) {
+                champ.value = option.valeur || "";
+                valeurCachee.value = option.id || "";
+                const champsCibles = (champ.dataset.champRetourMapping || "").split(";");
+                const valeursRetour = (option.retour || "").split(";");
+                champsCibles.forEach(function (nom, index) {
+                    if (!nom || !valeursRetour[index]) return;
+                    const cible = document.getElementById(nom);
+                    if (cible) cible.value = valeursRetour[index];
+                });
+                fermer();
+            }
+
+            function afficher(options) {
+                resultats.replaceChildren();
+                options.forEach(function (option) {
+                    const bouton = document.createElement("button");
+                    bouton.type = "button";
+                    bouton.className = "autocomplete-apj__option";
+                    bouton.textContent = option.valeur || option.id || "";
+                    bouton.addEventListener("mousedown", function (event) { event.preventDefault(); });
+                    bouton.addEventListener("click", function () { choisir(option); });
+                    resultats.appendChild(bouton);
+                });
+                resultats.hidden = options.length === 0;
+            }
+
+            champ.addEventListener("input", function () {
+                valeurCachee.value = "";
+                const texte = champ.value.trim();
+                if (!texte) {
+                    fermer();
+                    return;
+                }
+
+                const numero = ++requeteCourante;
+                const params = new URLSearchParams({
+                    libelle: texte,
+                    nomTable: champ.dataset.acTable || "",
+                    classe: champ.dataset.acClasse || "",
+                    colFiltre: champ.dataset.acColfiltre || champ.dataset.acValeur || "",
+                    valeur: champ.dataset.acValeur || "",
+                    affiche: champ.dataset.acAffiche || champ.dataset.acValeur || "",
+                    champRetour: champ.dataset.champRetour || "",
+                    ac_Where: champ.dataset.acWhere || "",
+                    useMotcle: champ.dataset.acUsemotcle || "false"
+                });
+
+                fetch("/autocomplete?" + params.toString(), { headers: { Accept: "application/json" } })
+                    .then(function (response) {
+                        if (!response.ok) throw new Error("Autocomplete indisponible");
+                        return response.json();
+                    })
+                    .then(function (data) {
+                        if (numero !== requeteCourante) return;
+                        afficher(data.valeure || []);
+                    })
+                    .catch(function () { if (numero === requeteCourante) fermer(); });
+            });
+
+            champ.addEventListener("keydown", function (event) {
+                if (event.key === "Escape") fermer();
+            });
+            champ.addEventListener("blur", function () {
+                window.setTimeout(fermer, 120);
+            });
+
+            const boutonRecherche = document.getElementById(champ.dataset.acHidden + "searchBtn");
+            if (boutonRecherche) boutonRecherche.addEventListener("click", function () { champ.focus(); });
+        });
+    }
+
+    window.initialiserAutocompleteAPJ = initialiserAutocompletion;
+
+    if (document.readyState === "loading")
+        document.addEventListener("DOMContentLoaded", initialiserAutocompletion);
+    else
+        initialiserAutocompletion();
+})();
+
+/* ------------------------------------------------------------------ */
 /* Carte : socle commun                                                */
 /* ------------------------------------------------------------------ */
 (function () {
@@ -113,22 +218,34 @@
         rafraichir();
     };
 
-    /* Fiche commune : polygone de la commune */
+    /* Fiche commune : commune et fokontany */
     window.ficheCommune = function (selecteurCarte, idCommune) {
         const carte = creerCarte(selecteurCarte);
         if (!carte) return;
-        charger("/geo/communes").then(function (collection) {
-            const feature = (collection.features || []).find(function (f) {
+        Promise.all([
+            charger("/geo/communes"),
+            charger("/geo/fokontany?idCommune=" + encodeURIComponent(idCommune))
+        ]).then(function (resultats) {
+            const commune = (resultats[0].features || []).find(function (f) {
                 return f.properties && f.properties.id === idCommune;
             });
-            if (!feature) return;
-            const couche = L.geoJSON(feature, {
-                style: styleCible,
-                onEachFeature: function (f, layer) {
-                    layer.bindPopup(f.properties.nom);
-                }
-            }).addTo(carte);
-            ajuster(carte, couche);
+            const groupe = L.featureGroup();
+            if (commune) {
+                L.geoJSON(commune, {
+                    style: styleCible,
+                    onEachFeature: function (f, layer) { layer.bindPopup(f.properties.nom); }
+                }).addTo(groupe);
+            }
+            (resultats[1].features || []).forEach(function (feature) {
+                L.geoJSON(feature, {
+                    style: styleFokontany,
+                    onEachFeature: function (f, layer) { layer.bindPopup(f.properties.nom); }
+                }).addTo(groupe);
+            });
+            if (groupe.getLayers().length > 0) {
+                groupe.addTo(carte);
+                ajuster(carte, groupe);
+            }
         }).catch(function () { /* repli silencieux */ });
     };
 

@@ -7,10 +7,10 @@
         item => item.Value.ToString(),
         StringComparer.OrdinalIgnoreCase);
 
-    commune.Personne o = new commune.Personne();
+    commune.PersonneLib o = new commune.PersonneLib();
     string[] listeCrt = new[] { "id", "nom", "prenom", "idsexe" };
     string[] listeInt = Array.Empty<string>();
-    string[] libEntete = new[] { "Id", "Nom", "Prénom", "Sexe", "Naissance", "Statut", "Résidence" };
+    string[] libEntete = new[] { "id", "nom", "prenom", "sexelib", "datenaissance", "statutlib", "logementlib" };
 
     ApjCore.Affichage.PageRecherche pr = new ApjCore.Affichage.PageRecherche(o, request, listeCrt, listeInt, 4, libEntete, libEntete.Length);
     pr.setTitre("Liste des personnes");
@@ -19,6 +19,8 @@
 
     pr.getFormu().getChamp("id")?.setLibelle("Id");
     pr.getFormu().getChamp("nom")?.setLibelle("Nom");
+    pr.getFormu().getChamp("prenom")?.setLibelle("Prénom");
+    pr.getFormu().getChamp("idsexe")?.setLibelle("Sexe");
 
     pr.creerObjetPage(libEntete, null);
 

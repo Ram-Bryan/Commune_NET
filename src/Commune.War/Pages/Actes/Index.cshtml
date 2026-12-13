@@ -7,10 +7,10 @@
         item => item.Value.ToString(),
         StringComparer.OrdinalIgnoreCase);
 
-    commune.Acte o = new commune.Acte();
+    commune.ActeLib o = new commune.ActeLib();
     string[] listeCrt = new[] { "id", "idtypeacte", "iddemandeur", "dateacte", "idcommune" };
     string[] listeInt = Array.Empty<string>();
-    string[] libEntete = new[] { "Id", "Type", "Date", "Demandeur", "Commune", "Montant", "État" };
+    string[] libEntete = new[] { "id", "typeactelib", "dateacte", "demandeurlib", "communelib", "montant", "etatlib" };
 
     ApjCore.Affichage.PageRecherche pr = new ApjCore.Affichage.PageRecherche(o, request, listeCrt, listeInt, 4, libEntete, libEntete.Length);
     pr.setTitre("Liste des actes");
@@ -18,12 +18,15 @@
     pr.setApres("/actes");
 
     pr.getFormu().getChamp("id")?.setLibelle("Id");
-    pr.getFormu().getChamp("libelle")?.setLibelle("Désignation");
+    pr.getFormu().getChamp("idtypeacte")?.setLibelle("Type d'acte");
+    pr.getFormu().getChamp("iddemandeur")?.setLibelle("Demandeur");
+    pr.getFormu().getChamp("idcommune")?.setLibelle("Commune");
 
     pr.creerObjetPage(libEntete, null);
 
     pr.getFormu().setAnotherButton(
-        "<a class='button button-primary' href='/actes/saisie'>Saisie</a>");
+        "<a class='button button-primary' href='/actes/saisie'>Saisie</a> " +
+        "<a class='button button-quiet' href='/type-actes'>Types d'acte</a>");
 
     string[] lienTableau = new[] { "/module.jsp?but=/Pages/Actes/Fiche.cshtml" };
     string[] colonneLien = new[] { "id" };

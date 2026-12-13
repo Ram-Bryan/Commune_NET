@@ -1,0 +1,15 @@
+@model string
+@using System.Data.Common
+@using commune
+@using ApjCore.Utilitaire
+@{
+    List<ActeLib> lignes = new();
+    using (DbConnection connection = new UtilDB().GetConn())
+        lignes = Personne.HistoriqueDemandes(connection, Model);
+}
+<article class="carte"><header class="carte__entete"><h2>Demandes effectuées</h2></header>
+    @if (lignes.Count == 0) { <p class="vide">Aucune demande.</p> }
+    else { <div class="tableau-defilant"><table class="tableau"><thead><tr><th>Date</th><th>Type</th><th>État</th></tr></thead><tbody>
+        @foreach (ActeLib ligne in lignes) { <tr><td><a href="/actes/fiche?id=@ligne.id">@ligne.dateacte?.ToString("dd/MM/yyyy")</a></td><td>@ligne.typeactelib</td><td>@ligne.etatlib</td></tr> }
+    </tbody></table></div> }
+</article>

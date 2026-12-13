@@ -178,7 +178,8 @@ CREATE OR REPLACE VIEW PERSONNE_LIB AS
 SELECT p.id, p.nom, p.prenom, p.nom || ' ' || p.prenom AS nomcomplet, p.idsexe, s.libelle AS sexelib,
        p.datenaissance, p.lieunaissance, p.idpere, p.idmere, p.datedeces,
        CASE WHEN p.datedeces IS NULL THEN 'Vivant' ELSE 'Décédé' END AS statutlib,
-       r.idlogement, l.nom AS logementlib, l.idfokontany, f.nom AS fokontanylib,
+      r.idlogement, l.nom AS logementlib, l.longitude, l.latitude,
+      l.idfokontany, f.nom AS fokontanylib,
        f.idcommune, c.nom AS communelib
 FROM PERSONNE p JOIN SEXE s ON s.id = p.idsexe
 LEFT JOIN RESIDENCE_ACTUELLE r ON r.idpersonne = p.id
@@ -191,15 +192,64 @@ SELECT c.id, c.nom
 FROM COMMUNE c;
 
 CREATE OR REPLACE VIEW FOKONTANY_LIB AS
-SELECT f.id, f.idcommune, f.nom, c.nom AS communelib
+SELECT f.id, f.idcommune, f.nom, c.nom AS communelib,
+       (SELECT COUNT(*) FROM logement l WHERE l.idfokontany = f.id) AS nombrelogements
 FROM FOKONTANY f JOIN COMMUNE c ON c.id = f.idcommune;
 
 CREATE OR REPLACE VIEW LOGEMENT_LIB AS
 SELECT l.id, l.idfokontany, l.nom, l.longitude, l.latitude,
-       f.nom AS fokontanylib, f.idcommune, c.nom AS communelib
+       f.nom AS fokontanylib, f.idcommune, c.nom AS communelib,
+       (SELECT COUNT(*) FROM residence_actuelle r WHERE r.idlogement = l.id) AS nombrepersonnes
 FROM LOGEMENT l
 JOIN FOKONTANY f ON f.id = l.idfokontany
 JOIN COMMUNE c ON c.id = f.idcommune;
+
+CREATE OR REPLACE VIEW RESIDENCE_LIB AS
+SELECT r.id, r.idpersonne, r.idlogement, l.nom AS logementlib,
+       l.idfokontany, f.nom AS fokontanylib, f.idcommune, c.nom AS communelib,
+       l.longitude, l.latitude, r.datedebut,
+       LEAD(r.datedebut) OVER (PARTITION BY r.idpersonne ORDER BY r.datedebut, r.id) AS datefin,
+       r.idactedebut, t.nom AS typeactelib
+FROM residence r
+JOIN logement l ON l.id = r.idlogement
+JOIN fokontany f ON f.id = l.idfokontany
+JOIN commune c ON c.id = f.idcommune
+LEFT JOIN acte a ON a.id = r.idactedebut
+LEFT JOIN type_acte t ON t.id = a.idtypeacte;
+
+CREATE OR REPLACE VIEW ACTE_PERSONNE_LIB AS
+SELECT ap.id, ap.idpersonne, a.id AS idacte, a.idtypeacte, t.nom AS typeactelib,
+       a.dateacte, a.montant, a.etat, a.iddemandeur,
+       d.nom || ' ' || d.prenom AS demandeurlib, c.nom AS communelib,
+       CASE a.etat
+         WHEN 1 THEN 'Créé'
+         WHEN 11 THEN 'Visé'
+         WHEN 0 THEN 'Annulé'
+         ELSE 'État ' || a.etat
+       END AS etatlib
+FROM acte_personne ap
+JOIN acte a ON a.id = ap.idacte
+JOIN type_acte t ON t.id = a.idtypeacte
+JOIN commune c ON c.id = a.idcommune
+JOIN personne d ON d.id = a.iddemandeur;
+
+CREATE OR REPLACE VIEW FAMILLE_LIB AS
+SELECT x.idpersonne || ':' || x.idmembre || ':' || x.lien AS id,
+       x.idpersonne, x.idmembre, x.lien,
+       m.nom || ' ' || m.prenom AS membrelib, m.datenaissance, m.datedeces,
+       m.idlogement
+FROM (
+  SELECT idconjoint1 AS idpersonne, idconjoint2 AS idmembre, 'CONJOINT' AS lien
+  FROM mariage WHERE idactefin IS NULL
+  UNION ALL
+  SELECT idconjoint2, idconjoint1, 'CONJOINT'
+  FROM mariage WHERE idactefin IS NULL
+  UNION ALL
+  SELECT idpere, id, 'ENFANT' FROM personne WHERE idpere IS NOT NULL
+  UNION ALL
+  SELECT idmere, id, 'ENFANT' FROM personne WHERE idmere IS NOT NULL
+) x
+JOIN personne_lib m ON m.id = x.idmembre;
 
 CREATE OR REPLACE VIEW ACTE_LIB AS
 SELECT a.*, t.nom AS typeactelib, c.nom AS communelib,

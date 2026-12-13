@@ -1,0 +1,29 @@
+@page "/type-actes/fiche"
+@using commune
+@using ApjCore.Affichage
+@{
+    var request = Request.Query.ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+    PageConsulte pc = new(new TypeActe(), request, null);
+    pc.setTitre("Fiche type d'acte");
+    pc.getChamp("id")?.setLibelle("Code");
+    pc.getChamp("nom")?.setLibelle("Nom");
+    pc.getChamp("prix")?.setLibelle("Prix");
+    pc.getChamp("dureevalabilitemo")?.setLibelle("Durée de validité (mois)");
+    string id = pc.getBase().getTuppleID();
+    ViewData["Title"] = pc.getTitre();
+}
+<section class="page-heading"><div><p class="eyebrow">Références</p><h1>@pc.getTitre()</h1></div></section>
+<article class="carte">
+    @Html.Raw(pc.getHtml())
+    <div class="box-footer">
+        <a class="btn btn-secondary" href="/type-actes">Retour</a>
+        <a class="btn btn-secondary" href="/type-actes/saisie?id=@id&acte=update">Modifier</a>
+        <form method="post" action="/apresTarif.cshtml">
+            <input type="hidden" name="acte" value="delete" />
+            <input type="hidden" name="classe" value="commune.TypeActe" />
+            <input type="hidden" name="id" value="@id" />
+            <input type="hidden" name="bute" value="/type-actes" />
+            <button class="btn btn-danger" type="submit">Supprimer</button>
+        </form>
+    </div>
+</article>

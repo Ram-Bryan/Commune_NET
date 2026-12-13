@@ -1,0 +1,15 @@
+@model string
+@using System.Data.Common
+@using commune
+@using ApjCore.Utilitaire
+@{
+    List<ResidenceLib> lignes = new();
+    using (DbConnection connection = new UtilDB().GetConn())
+        lignes = Personne.HistoriqueResidences(connection, Model);
+}
+<article class="carte"><header class="carte__entete"><h2>Historique des logements</h2></header>
+    @if (lignes.Count == 0) { <p class="vide">Aucune résidence enregistrée.</p> }
+    else { <div class="tableau-defilant"><table class="tableau"><thead><tr><th>Depuis</th><th>Jusqu'au</th><th>Logement</th><th>Fokontany</th><th>Commune</th></tr></thead><tbody>
+        @foreach (ResidenceLib ligne in lignes) { <tr><td>@ligne.datedebut?.ToString("dd/MM/yyyy")</td><td>@ligne.datefin?.ToString("dd/MM/yyyy")</td><td>@ligne.logementlib</td><td>@ligne.fokontanylib</td><td>@ligne.communelib</td></tr> }
+    </tbody></table></div> }
+</article>

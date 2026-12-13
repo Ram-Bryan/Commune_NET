@@ -22,7 +22,7 @@
         {
             <form method="post" action="/apresTarif.cshtml" class="pull-left"><input type="hidden" name="acte" value="delete" /><input type="hidden" name="classe" value="commune.Acte" /><input type="hidden" name="id" value="@id" /><input type="hidden" name="bute" value="/actes" /><button class="btn btn-danger" type="submit">Supprimer</button></form>
             <a class="btn btn-secondary pull-right" style="margin-right:10px" href="/actes/saisie?id=@id&acte=update">Modifier</a>
-            <form method="post" action="/actes/apresTarif.cshtml" class="pull-right"><input type="hidden" name="acte" value="valider" /><input type="hidden" name="classe" value="commune.Acte" /><input type="hidden" name="id" value="@id" /><input type="hidden" name="bute" value="/actes/fiche?id=@id" /><button class="btn btn-primary" type="submit">Viser</button></form>
+            <form method="post" action="/apresTarif.cshtml" class="pull-right"><input type="hidden" name="acte" value="valider" /><input type="hidden" name="classe" value="commune.Acte" /><input type="hidden" name="id" value="@id" /><input type="hidden" name="bute" value="/actes/fiche?id=@id" /><button class="btn btn-primary" type="submit">Viser</button></form>
         }
         else
         {

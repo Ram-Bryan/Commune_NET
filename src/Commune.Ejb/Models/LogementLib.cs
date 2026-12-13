@@ -13,6 +13,7 @@ public sealed class LogementLib : ClassMAPTable
     public string fokontanylib { get; set; }
     public string idcommune { get; set; }
     public string communelib { get; set; }
+    public int nombrepersonnes { get; set; }
 
     public LogementLib() { setNomTable("logement_lib"); }
 
@@ -35,4 +36,6 @@ public sealed class LogementLib : ClassMAPTable
     public void setIdcommune(string value) => idcommune = value;
     public string getCommunelib() => communelib;
     public void setCommunelib(string value) => communelib = value;
+    public int getNombrepersonnes() => nombrepersonnes;
+    public void setNombrepersonnes(int value) => nombrepersonnes = value;
 }

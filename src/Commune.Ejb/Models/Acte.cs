@@ -10,6 +10,8 @@ namespace commune;
 /// </summary>
 public sealed class Acte : ClassMere
 {
+    private decimal _montant;
+
     public string id { get; set; }
     public string idtypeacte { get; set; }
     public string idcommune { get; set; }
@@ -17,7 +19,14 @@ public sealed class Acte : ClassMere
     public DateTime? dateacte { get; set; }
     public DateTime? dateevenement { get; set; }
     public string idlogement { get; set; }
-    public decimal montant { get; set; }
+    public decimal montant
+    {
+        get => _montant;
+        set
+        {
+            _montant = value;
+        }
+    }
     public DateTime? dateexpiration { get; set; }
     public string idacteprecedent { get; set; }
     public string designation { get; set; }
@@ -42,6 +51,97 @@ public sealed class Acte : ClassMere
     {
         preparePk("ACT", "getseq_acte");
         id = makePK(connection);
+    }
+
+    public static bool TypeSaisieConnu(string type)
+    {
+        return type is ConstanteCommune.TypeNaissance or ConstanteCommune.TypeDeces
+            or ConstanteCommune.TypeMariage or ConstanteCommune.TypeDivorce
+            or ConstanteCommune.TypeDemenagement or ConstanteCommune.TypeResidence
+            or ConstanteCommune.TypeCertification or ConstanteCommune.TypeLegalisation
+            or ConstanteCommune.TypeCin;
+    }
+
+    public static int NombreLignesSaisie(string type)
+    {
+        return type switch
+        {
+            ConstanteCommune.TypeMariage or ConstanteCommune.TypeDivorce => 2,
+            ConstanteCommune.TypeDemenagement => 10,
+            _ when TypeSaisieConnu(type) => 1,
+            _ => throw new InvalidOperationException("Type d'acte inconnu.")
+        };
+    }
+
+    public static bool ChampSaisieVisible(string type, string champ)
+    {
+        return type switch
+        {
+            ConstanteCommune.TypeNaissance => champ == "idlogement",
+            ConstanteCommune.TypeDeces or ConstanteCommune.TypeMariage or ConstanteCommune.TypeDivorce => champ == "dateevenement",
+            ConstanteCommune.TypeDemenagement => champ is "idlogement" or "dateevenement",
+            ConstanteCommune.TypeCertification => champ is "designation" or "originalpresente" or "copiepresentee",
+            ConstanteCommune.TypeLegalisation => champ is "designation" or "signatairepresent",
+            ConstanteCommune.TypeCin => champ == "idacteprecedent",
+            _ => false
+        };
+    }
+
+    public static Acte CreerMariageExterieur(
+        DbConnection connection,
+        string user,
+        Acte mariage,
+        string idEpouxResident,
+        string nom,
+        string prenom,
+        string idSexe,
+        string dateNaissance,
+        string lieuNaissance,
+        string idLogementDestination)
+    {
+        if (mariage == null || mariage.idtypeacte != ConstanteCommune.TypeMariage)
+            throw new InvalidOperationException("L'acte principal doit être un mariage.");
+        if (string.IsNullOrWhiteSpace(idEpouxResident))
+            throw new InvalidOperationException("L'époux résident doit être sélectionné.");
+        if (string.IsNullOrWhiteSpace(idLogementDestination))
+            throw new InvalidOperationException("Le logement de destination est obligatoire.");
+        if (string.IsNullOrWhiteSpace(nom) || string.IsNullOrWhiteSpace(idSexe)
+            || !DateTime.TryParseExact(dateNaissance, new[] { "yyyy-MM-dd", "dd/MM/yyyy" },
+                System.Globalization.CultureInfo.GetCultureInfo("fr-FR"),
+                System.Globalization.DateTimeStyles.None, out DateTime naissance))
+            throw new InvalidOperationException("Nom, sexe et date de naissance sont obligatoires pour l'époux extérieur.");
+
+        Personne epoux = new()
+        {
+            nom = nom.Trim(),
+            prenom = prenom?.Trim(),
+            idsexe = idSexe.Trim(),
+            datenaissance = naissance,
+            lieunaissance = lieuNaissance?.Trim()
+        };
+        epoux.createObject(user, connection);
+        mariage.setFille(new[]
+        {
+            new ActePersonne { idpersonne = idEpouxResident },
+            new ActePersonne { idpersonne = epoux.id }
+        });
+        mariage.createObject(user, connection);
+
+        TypeActe typeDemenagement = TypeActe.Get(connection, ConstanteCommune.TypeDemenagement)
+            ?? throw new InvalidOperationException("Le type DEMENAGEMENT est absent.");
+        Acte demenagement = new()
+        {
+            idtypeacte = ConstanteCommune.TypeDemenagement,
+            idcommune = mariage.idcommune,
+            iddemandeur = mariage.iddemandeur,
+            dateacte = mariage.dateacte,
+            dateevenement = mariage.dateevenement,
+            idlogement = idLogementDestination,
+            montant = typeDemenagement.prix
+        };
+        demenagement.setFille(new[] { new ActePersonne { idpersonne = epoux.id } });
+        demenagement.createObject(user, connection);
+        return mariage;
     }
 
     /// <summary>Un acte visé est définitif : l'annulation du visa est interdite (§4).</summary>
@@ -456,7 +556,7 @@ public sealed class Acte : ClassMere
         if (idlogement == string.Empty) idlogement = null;
         if (idacteprecedent == string.Empty) idacteprecedent = null;
 
-        if (creation && montant <= 0)
+        if (creation)
             montant = type.prix;
 
         if (string.Equals(type.id, ConstanteCommune.TypeCin, StringComparison.OrdinalIgnoreCase) && ids.Count > 0)
@@ -465,6 +565,12 @@ public sealed class Acte : ClassMere
                 dateexpiration = dateacte.Value.AddMonths(type.dureevalabilitemo.Value);
             if (string.IsNullOrWhiteSpace(idacteprecedent))
                 idacteprecedent = DernierCinVise(connection, ids[0], id);
+            if (!string.IsNullOrWhiteSpace(idacteprecedent)
+                && Convert.ToInt32(Data.Db.Scalar(connection,
+                    "SELECT COUNT(*) FROM acte a JOIN acte_personne ap ON ap.idacte = a.id " +
+                    "WHERE a.id = ? AND a.idtypeacte = ? AND a.etat = ? AND ap.idpersonne = ?",
+                    idacteprecedent, ConstanteCommune.TypeCin, ConstanteCommune.EtatVise, ids[0]) ?? 0) == 0)
+                throw new InvalidOperationException("L'acte précédent doit être une CIN visée de la personne concernée.");
         }
     }
 
@@ -624,6 +730,15 @@ public sealed class Acte : ClassMere
         return Data.Db.Query<PersonneLib>(connection,
             "SELECT p.* FROM personne_lib p JOIN acte_personne ap ON ap.idpersonne = p.id " +
             "WHERE ap.idacte = ? ORDER BY p.nom, p.prenom", idActe);
+    }
+
+    public static string DernierCinVise(DbConnection connection, string idPersonne)
+    {
+        return Data.Db.Scalar<string>(connection,
+            "SELECT id FROM (SELECT a.id FROM acte a JOIN acte_personne ap ON ap.idacte = a.id " +
+            "WHERE ap.idpersonne = ? AND a.idtypeacte = ? AND a.etat = ? " +
+            "ORDER BY a.dateacte DESC, a.id DESC) WHERE ROWNUM = 1",
+            idPersonne, ConstanteCommune.TypeCin, ConstanteCommune.EtatVise);
     }
 
     public static ResidenceActuelle ResidenceActuelle(DbConnection connection, string idPersonne)

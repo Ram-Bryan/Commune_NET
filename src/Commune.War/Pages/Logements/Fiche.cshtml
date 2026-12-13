@@ -9,6 +9,7 @@
     fiche.getChamp("nom")?.setLibelle("Nom");
     fiche.getChamp("fokontanylib")?.setLibelle("Fokontany");
     fiche.getChamp("communelib")?.setLibelle("Commune");
+    LogementLib logement = fiche.getBase() as LogementLib;
     string id = fiche.getBase().getTuppleID();
     ViewData["Title"] = fiche.getTitre();
 }
@@ -24,3 +25,24 @@
         </form>
     </div><br />
 </div></div></div></div></div></div>
+<section class="grille-deux">
+    <article class="carte">
+        <header class="carte__entete"><h2>Carte</h2></header>
+        @if (logement?.longitude != null && logement?.latitude != null)
+        {
+            <div class="carte-carte" id="fiche-logement"></div>
+        }
+        else
+        {
+            <p class="vide">Coordonnées indisponibles pour ce logement.</p>
+        }
+    </article>
+</section>
+@if (logement?.longitude != null && logement?.latitude != null)
+{
+    @section Styles { <link rel="stylesheet" href="~/js/lib/leaflet/leaflet.css" /> }
+    @section Scripts {
+        <script src="~/js/lib/leaflet/leaflet.js"></script>
+        <script>window.ficheLogement('#fiche-logement', @Html.Raw(System.Text.Json.JsonSerializer.Serialize(logement.idcommune)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(logement.idfokontany)), @logement.longitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), @logement.latitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));</script>
+    }
+}

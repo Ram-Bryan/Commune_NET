@@ -1,13 +1,17 @@
 @page "/logements/saisie"
+@using ApjCore.Affichage
+@using commune
 @{
     var request = Request.Query.ToDictionary(
         item => item.Key,
         item => item.Value.ToString(),
         StringComparer.OrdinalIgnoreCase);
 
-    commune.Logement o = new commune.Logement();
-    ApjCore.Affichage.PageInsert pi = new ApjCore.Affichage.PageInsert(o, request);
+    Logement o = new Logement();
+    PageInsert pi = new PageInsert(o, request);
     pi.setTitre("Saisie d'un logement");
+    pi.getFormu().getChamp("idfokontany")?.setPageAppelComplete("commune.FokontanyLib", "id", "fokontany_lib");
+    pi.getFormu().getChamp("idfokontany")?.setAutre("data-ac-colfiltre='nom' data-ac-affiche='nom'");
     pi.getFormu().getChamp("nom")?.setLibelle("Nom");
     pi.getFormu().getChamp("idfokontany")?.setLibelle("Fokontany");
     pi.getFormu().getChamp("longitude")?.setLibelle("Longitude");

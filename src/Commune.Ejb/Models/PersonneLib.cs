@@ -19,6 +19,8 @@ public sealed class PersonneLib : ClassMAPTable
     public string statutlib { get; set; }
     public string idlogement { get; set; }
     public string logementlib { get; set; }
+    public double? longitude { get; set; }
+    public double? latitude { get; set; }
     public string idfokontany { get; set; }
     public string fokontanylib { get; set; }
     public string idcommune { get; set; }

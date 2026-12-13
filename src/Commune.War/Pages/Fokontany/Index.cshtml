@@ -7,10 +7,10 @@
         item => item.Value.ToString(),
         StringComparer.OrdinalIgnoreCase);
 
-    commune.Fokontany o = new commune.Fokontany();
+    commune.FokontanyLib o = new commune.FokontanyLib();
     string[] listeCrt = new[] { "id", "nom", "idcommune" };
     string[] listeInt = Array.Empty<string>();
-    string[] libEntete = new[] { "Id", "Nom", "Commune", "Logements" };
+    string[] libEntete = new[] { "id", "nom", "communelib", "nombrelogements" };
 
     ApjCore.Affichage.PageRecherche pr = new ApjCore.Affichage.PageRecherche(o, request, listeCrt, listeInt, 4, libEntete, libEntete.Length);
     pr.setTitre("Liste des fokontany");
@@ -19,6 +19,7 @@
 
     pr.getFormu().getChamp("id")?.setLibelle("Id");
     pr.getFormu().getChamp("nom")?.setLibelle("Nom");
+    pr.getFormu().getChamp("idcommune")?.setLibelle("Commune");
 
     pr.creerObjetPage(libEntete, null);
 

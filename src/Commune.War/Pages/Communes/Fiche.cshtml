@@ -38,3 +38,11 @@
         </div>
     </div>
 </div>
+<section class="grille-deux">
+    <article class="carte"><header class="carte__entete"><h2>Carte</h2></header><div class="carte-carte" id="fiche-commune"></div></article>
+</section>
+@section Styles { <link rel="stylesheet" href="~/js/lib/leaflet/leaflet.css" /> }
+@section Scripts {
+    <script src="~/js/lib/leaflet/leaflet.js"></script>
+    <script>window.ficheCommune('#fiche-commune', @Html.Raw(System.Text.Json.JsonSerializer.Serialize(id)));</script>
+}

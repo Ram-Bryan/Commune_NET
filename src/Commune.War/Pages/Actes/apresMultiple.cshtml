@@ -75,6 +75,13 @@
                 case "insertsanscontrole":
                 case "insert":
                 {
+                    string typeFixe = Get("typefixe");
+                    if (!string.IsNullOrWhiteSpace(typeFixe))
+                    {
+                        if (!Acte.TypeSaisieConnu(typeFixe))
+                            throw new InvalidOperationException("Type d'acte inconnu.");
+                        request["idtypeacte"] = typeFixe;
+                    }
                     RequireFille(fille, classeFille);
                     PageInsertMultiple page = new PageInsertMultiple(mere, fille, request, nbLine, tId);
                     ClassMere mereValue = (ClassMere)page.getObjectAvecValeur();
@@ -91,7 +98,17 @@
                     }
 
                     ClassMAPTable created;
-                    if (!string.IsNullOrWhiteSpace(mereValue.getLiaisonFille()))
+                    if (Get("epouxexterieur") == "1"
+                        && string.Equals(typeFixe, ConstanteCommune.TypeMariage, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (mereValue is not Acte acteMariage || filles.Length != 1)
+                            throw new InvalidOperationException("Pour un mariage extérieur, sélectionnez uniquement l'époux résident.");
+                        string idEpouxResident = filles[0].getValInsert("idpersonne")?.ToString();
+                        created = Acte.CreerMariageExterieur(connection, userEJB.getUser().getTuppleID(), acteMariage,
+                            idEpouxResident, Get("epouxnom"), Get("epouxprenom"), Get("epouxidsexe"),
+                            Get("epouxdatenaissance"), Get("epouxlieunaissance"), Get("epouxlogement"));
+                    }
+                    else if (!string.IsNullOrWhiteSpace(mereValue.getLiaisonFille()))
                     {
                         mereValue.setFille(filles.Cast<ClassFille>().ToArray());
                         created = (ClassMAPTable)userEJB.createObject(mereValue, connection);
@@ -114,6 +131,13 @@
                 case "updatesanscontrole":
                 case "interview":
                 {
+                    string typeFixe = Get("typefixe");
+                    if (!string.IsNullOrWhiteSpace(typeFixe))
+                    {
+                        if (!Acte.TypeSaisieConnu(typeFixe))
+                            throw new InvalidOperationException("Type d'acte inconnu.");
+                        request["idtypeacte"] = typeFixe;
+                    }
                     RequireFille(fille, classeFille);
                     PageInsertMultiple page = new PageInsertMultiple(mere, fille, request, nbLine, tId);
                     ClassMere mereValue = (ClassMere)page.getObjectAvecValeur();

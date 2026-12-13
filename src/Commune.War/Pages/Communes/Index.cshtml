@@ -7,10 +7,10 @@
         item => item.Value.ToString(),
         StringComparer.OrdinalIgnoreCase);
 
-    commune.Commune o = new commune.Commune();
+    commune.CommuneLib o = new commune.CommuneLib();
     string[] listeCrt = new[] { "id", "nom" };
     string[] listeInt = Array.Empty<string>();
-    string[] libEntete = new[] { "Id", "Nom", "Géométrie" };
+    string[] libEntete = new[] { "id", "nom" };
 
     ApjCore.Affichage.PageRecherche pr = new ApjCore.Affichage.PageRecherche(o, request, listeCrt, listeInt, 4, libEntete, libEntete.Length);
     pr.setTitre("Liste des communes");
@@ -32,7 +32,7 @@
     pr.getTableau().setColonneLien(colonneLien);
     pr.getTableau().setAttLien(attributLien);
 
-    pr.getTableau().setLibelleAffiche(new[] { "Id", "Nom", "Géométrie" });
+    pr.getTableau().setLibelleAffiche(new[] { "Id", "Nom" });
 }
 <section class="page-heading">
     <div><p class="eyebrow">Commune / Communes</p><h1>@pr.getTitre()</h1></div>

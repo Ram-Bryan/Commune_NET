@@ -9,6 +9,7 @@ public sealed class FokontanyLib : ClassMAPTable
     public string idcommune { get; set; }
     public string nom { get; set; }
     public string communelib { get; set; }
+    public int nombrelogements { get; set; }
 
     public FokontanyLib() { setNomTable("fokontany_lib"); }
 
@@ -23,4 +24,6 @@ public sealed class FokontanyLib : ClassMAPTable
     public void setNom(string value) => nom = value;
     public string getCommunelib() => communelib;
     public void setCommunelib(string value) => communelib = value;
+    public int getNombrelogements() => nombrelogements;
+    public void setNombrelogements(int value) => nombrelogements = value;
 }

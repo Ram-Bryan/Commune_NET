@@ -9,6 +9,7 @@
     fiche.getChamp("nom")?.setLibelle("Nom");
     fiche.getChamp("communelib")?.setLibelle("Commune");
     string id = fiche.getBase().getTuppleID();
+    FokontanyLib fokontany = fiche.getBase() as FokontanyLib;
     ViewData["Title"] = fiche.getTitre();
 }
 <div class="content-wrapper"><h1 class="box-title">@fiche.getTitre()</h1><div class="row m-0"><div class="col-md-3"></div><div class="col-md-6"><div class="box-fiche"><div class="box"><div class="box-body">
@@ -23,3 +24,11 @@
         </form>
     </div><br />
 </div></div></div></div></div></div>
+<section class="grille-deux">
+    <article class="carte"><header class="carte__entete"><h2>Carte</h2></header><div class="carte-carte" id="fiche-fokontany"></div></article>
+</section>
+@section Styles { <link rel="stylesheet" href="~/js/lib/leaflet/leaflet.css" /> }
+@section Scripts {
+    <script src="~/js/lib/leaflet/leaflet.js"></script>
+    <script>window.ficheFokontany('#fiche-fokontany', @Html.Raw(System.Text.Json.JsonSerializer.Serialize(fokontany?.idcommune)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(id)));</script>
+}

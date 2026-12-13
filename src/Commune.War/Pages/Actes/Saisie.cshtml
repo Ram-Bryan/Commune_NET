@@ -1,41 +1,258 @@
 @page "/actes/saisie"
+@using System.Data.Common
+@using ApjCore.Affichage
+@using ApjCore.Utilitaire
+@using commune
 @{
     var request = Request.Query.ToDictionary(
         item => item.Key,
         item => item.Value.ToString(),
         StringComparer.OrdinalIgnoreCase);
 
-    commune.Acte mere = new commune.Acte();
-        commune.ActePersonne fille = new commune.ActePersonne();
-        ApjCore.Affichage.PageInsertMultiple pi = new ApjCore.Affichage.PageInsertMultiple(mere, fille, request, 6);
-    pi.setTitre("Saisie d'un acte");
-    pi.getFormu().getChamp("idtypeacte")?.setLibelle("Type d'acte");
-    pi.getFormu().getChamp("idcommune")?.setLibelle("Commune qui délivre");
-    pi.getFormu().getChamp("iddemandeur")?.setLibelle("Personne demandeuse");
-    pi.getFormu().getChamp("dateacte")?.setLibelle("Date de l'acte");
-    pi.getFormu().getChamp("dateevenement")?.setLibelle("Date de l'événement");
-    pi.getFormu().getChamp("montant")?.setLibelle("Montant (Ar)");
-    pi.getFormu().getChamp("designation")?.setLibelle("Désignation");
-    pi.getFormu().getChamp("idlogement")?.setLibelle("Logement");
-    pi.getFormu().getChamp("dateexpiration")?.setLibelle("Date d'expiration");
-    pi.getFormu().getChamp("idacteprecedent")?.setLibelle("Acte précédent (renouvellement)");
-        pi.getFormufle().getChamp("idpersonne_0")?.setLibelle("Personne concernée");
-        pi.getFormufle().setColOrdre(new[] { "idpersonne" });
+    string type = Request.Query["type"].ToString().Trim().ToUpperInvariant();
+    bool modification = string.Equals(Request.Query["acte"], "update", StringComparison.OrdinalIgnoreCase);
+    bool typeValide = Acte.TypeSaisieConnu(type);
+    List<TypeActe> types;
+    List<string> lignesFamille = new();
+    Dictionary<string, string> nomsFamille = new(StringComparer.OrdinalIgnoreCase);
+    int nombreLignes = typeValide ? Acte.NombreLignesSaisie(type) : 1;
+    ApjCore.Affichage.PageInsertMultiple pi = null;
 
-    pi.preparerDataFormu();
-    pi.getFormu().makeHtmlInsertTabIndex();
+    using (DbConnection connection = new UtilDB().GetConn())
+    {
+        types = TypeActe.Liste(connection);
+        if (modification && !string.IsNullOrWhiteSpace(Request.Query["id"]))
+        {
+            string idActe = Request.Query["id"].ToString();
+            Acte acteExistant = Acte.GetBrut(connection, idActe);
+            if (acteExistant != null)
+            {
+                type = acteExistant.idtypeacte;
+                typeValide = Acte.TypeSaisieConnu(type);
+                request["id"] = idActe;
+                request["acte"] = "update";
+                List<string> personnesExistantes = Acte.PersonneIds(connection, idActe);
+                for (int index = 0; index < personnesExistantes.Count; index++)
+                {
+                    string ligne = index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    string nomChamp = "idpersonne_" + ligne;
+                    request[nomChamp] = personnesExistantes[index];
+                    lignesFamille.Add(ligne);
+                    PersonneLib personneExistante = Personne.GetLib(connection, personnesExistantes[index]);
+                    nomsFamille[nomChamp] = personneExistante?.nomcomplet ?? personnesExistantes[index];
+                }
+                nombreLignes = Math.Max(nombreLignes, personnesExistantes.Count);
+            }
+        }
+        if (typeValide)
+        {
+            if (!modification && type == ConstanteCommune.TypeDemenagement && !string.IsNullOrWhiteSpace(Request.Query["idpersonne"]))
+            {
+                string idPersonne = Request.Query["idpersonne"].ToString();
+                PersonneLib personne = Personne.GetLib(connection, idPersonne);
+                if (personne != null && personne.datedeces == null && !string.IsNullOrWhiteSpace(personne.idlogement))
+                {
+                    request["idpersonne_0"] = idPersonne;
+                    nomsFamille["idpersonne_0"] = personne.nomcomplet;
+                    lignesFamille.Add("0");
+                    int ligne = 1;
+                    foreach (FamilleLib membre in Personne.Famille(connection, idPersonne))
+                    {
+                        if (membre.datedeces.HasValue || membre.idlogement != personne.idlogement) continue;
+                        request["idpersonne_" + ligne] = membre.idmembre;
+                        nomsFamille["idpersonne_" + ligne] = membre.membrelib;
+                        lignesFamille.Add(ligne.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        ligne++;
+                    }
+                    request["ids"] = string.Join(",", lignesFamille);
+                    nombreLignes = Math.Max(nombreLignes, ligne);
+                }
+            }
+
+            request["idtypeacte"] = type;
+            commune.Acte mere = new();
+            commune.ActePersonne fille = new();
+            pi = new PageInsertMultiple(mere, fille, request, nombreLignes, lignesFamille.ToArray());
+            pi.setTitre("Saisie d'un acte");
+            Liste listeType = new("idtypeacte", new TypeActe(), "nom", "id");
+            pi.getFormu().changerEnChamp(new[]
+            {
+                listeType,
+                new Liste("idlogement", new LogementLib(), "nom", "id"),
+                new Liste("idacteprecedent", new ActeLib(), "id", "id")
+            });
+            pi.getFormu().getChamp("idtypeacte")?.setLibelle("Type d'acte");
+            pi.getFormu().getChamp("idtypeacte")?.setValeur(type);
+            pi.getFormu().getChamp("idcommune")?.setLibelle("Commune qui délivre");
+            pi.getFormu().getChamp("iddemandeur")?.setLibelle("Personne demandeuse");
+            pi.getFormu().getChamp("idcommune")?.setPageAppelComplete("commune.CommuneLib", "id", "commune_lib");
+            pi.getFormu().getChamp("idcommune")?.setAutre("data-ac-colfiltre='nom' data-ac-affiche='nom'");
+            pi.getFormu().getChamp("iddemandeur")?.setPageAppelComplete("commune.PersonneLib", "id", "personne_lib");
+            pi.getFormu().getChamp("iddemandeur")?.setAutre("data-ac-colfiltre='nomcomplet' data-ac-affiche='nomcomplet'");
+            pi.getFormu().getChamp("dateacte")?.setLibelle("Date de l'acte");
+            pi.getFormu().getChamp("dateevenement")?.setLibelle("Date de l'événement");
+            pi.getFormu().getChamp("montant")?.setLibelle("Montant (Ar)");
+            pi.getFormu().getChamp("designation")?.setLibelle("Désignation");
+            pi.getFormu().getChamp("idlogement")?.setLibelle("Logement");
+            pi.getFormu().getChamp("idacteprecedent")?.setLibelle("Acte précédent (renouvellement)");
+            ((Liste)pi.getFormu().getChamp("idacteprecedent"))?.setApresW(" AND idtypeacte = 'CIN' AND etat = 11");
+            TypeActe tarif = types.FirstOrDefault(item => item.id == type);
+            if (tarif != null) pi.getFormu().getChamp("montant")?.setValeur(tarif.prix.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            pi.getFormu().getChamp("montant")?.setVisible(false);
+            pi.getFormu().getChamp("iduser")?.setVisible(false);
+            pi.getFormu().getChamp("iduser")?.setDefaut("0");
+            pi.getFormu().getChamp("etat")?.setVisible(false);
+            pi.getFormu().getChamp("etat")?.setDefaut(ConstanteCommune.EtatCree.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            pi.getFormu().getChamp("designation")?.setObligatoire(type is ConstanteCommune.TypeCertification or ConstanteCommune.TypeLegalisation);
+            if (type == ConstanteCommune.TypeCin)
+            {
+                string idPersonne = Request.Query["idpersonne"].ToString();
+                if (!string.IsNullOrWhiteSpace(idPersonne))
+                    pi.getFormu().getChamp("idacteprecedent")?.setDefaut(Acte.DernierCinVise(connection, idPersonne));
+            }
+
+            foreach (string champ in new[] { "dateevenement", "idlogement", "designation", "idacteprecedent", "originalpresente", "copiepresentee", "signatairepresent" })
+            {
+                var input = pi.getFormu().getChamp(champ);
+                input?.setVisible(Acte.ChampSaisieVisible(type, champ));
+                if (champ is "originalpresente" or "copiepresentee" or "signatairepresent")
+                {
+                    input?.setDefaut("0");
+                    input?.setVisible(false);
+                }
+            }
+            pi.getFormu().getChamp("dateexpiration")?.setVisible(false);
+            pi.getFormu().getChamp("dateevenement")?.setObligatoire(type == ConstanteCommune.TypeDeces);
+            pi.getFormu().getChamp("idlogement")?.setObligatoire(type == ConstanteCommune.TypeDemenagement);
+            pi.getFormufle().getChamp("idpersonne_0")?.setLibelle("Personne concernée");
+            ApjCore.Affichage.Champ autocompletePersonne = new("idpersonne");
+            autocompletePersonne.setPageAppelComplete("commune.PersonneLib", "id", "personne_lib");
+            autocompletePersonne.setAutre("data-ac-colfiltre='nomcomplet' data-ac-affiche='nomcomplet'");
+            autocompletePersonne.setLibelle("Personne concernée");
+            pi.getFormufle().changerEnChamp(new[] { autocompletePersonne });
+            pi.getFormufle().setColOrdre(new[] { "idpersonne" });
+            pi.preparerDataFormu();
+            pi.getFormu().makeHtmlInsertTabIndex();
+            pi.getFormufle().makeHtmlInsertTableauIndex();
+        }
+    }
 }
+@if (!typeValide)
+{
+    <section class="page-heading"><div><h1>Choisir un type d'acte</h1></div></section>
+    <form class="form-shell" method="get" action="/actes/saisie">
+        <label class="champ" for="type">Type d'acte</label>
+        <select class="form-control" id="type" name="type" required>
+            <option value="">Sélectionner un type</option>
+            @foreach (TypeActe typeActe in types) { <option value="@typeActe.id">@typeActe.nom</option> }
+        </select>
+        <button class="bouton bouton--principal" type="submit">Continuer</button>
+    </form>
+}
+else
+{
 <section class="page-heading"><div><h1>@pi.getTitre()</h1></div></section>
 <form class="form-shell" method="post" action="/apresMultiple.cshtml">
-    <input name="acte" type="hidden" value="insert" />
-    <input name="bute" type="hidden" value="/actes" />
+    <input name="acte" type="hidden" value="@(modification ? "updateinsert" : "insert")" />
+    <input name="bute" type="hidden" value="@(modification ? "/actes/fiche" : "/actes")" />
+    @if (modification) { <input name="id" type="hidden" value="@Request.Query["id"]" /> }
     <input name="classe" type="hidden" value="commune.Acte" />
     <input name="classefille" type="hidden" value="commune.ActePersonne" />
     <input name="nomtable" type="hidden" value="acte" />
-    <input name="nombreLigne" type="hidden" value="10" />
+    <input name="nombreLigne" type="hidden" value="@nombreLignes" />
+    <input name="typefixe" type="hidden" value="@type" />
     <input name="colonneMere" type="hidden" value="idacte" />
     @Html.Raw(pi.getFormu().getHtmlInsert())
-        <h2>Personnes concernées</h2>
-        @Html.Raw(pi.getFormufle().getHtmlTableauInsert())
+    @if (type == ConstanteCommune.TypeCertification)
+    {
+        <fieldset class="fieldset"><legend>Pièces présentées</legend>
+            <label class="case"><input type="checkbox" id="originalpresente-checkbox" /> Original présenté</label>
+            <label class="case"><input type="checkbox" id="copiepresentee-checkbox" /> Copie présentée</label>
+        </fieldset>
+    }
+    @if (type == ConstanteCommune.TypeLegalisation)
+    {
+        <fieldset class="fieldset"><legend>Signataire</legend>
+            <label class="case"><input type="checkbox" id="signatairepresent-checkbox" /> Signataire présent</label>
+        </fieldset>
+    }
+    @if (type == ConstanteCommune.TypeMariage)
+    {
+        <fieldset class="fieldset"><legend>Époux extérieur</legend>
+            <label class="case"><input type="checkbox" id="epoux-exterieur" name="epouxexterieur" value="1" /> Enregistrer le second époux comme personne extérieure</label>
+            <div id="formulaire-epoux" hidden>
+                <label class="champ">Nom <input name="epouxnom" disabled /></label>
+                <label class="champ">Prénom <input name="epouxprenom" disabled /></label>
+                <label class="champ">Sexe <input name="epouxidsexe" disabled /></label>
+                <label class="champ">Date de naissance <input type="date" name="epouxdatenaissance" disabled /></label>
+                <label class="champ">Lieu de naissance <input name="epouxlieunaissance" disabled /></label>
+                <label class="champ">Logement de destination <input name="epouxlogement" disabled /></label>
+            </div>
+        </fieldset>
+    }
+    @if (type == ConstanteCommune.TypeDemenagement)
+    {
+        <p class="aide">Le conjoint actuel et les enfants vivants du logement actuel sont présélectionnés.</p>
+    }
+    <h2>Personnes concernées</h2>
+    @Html.Raw(pi.getFormufle().getHtmlTableauInsert())
+    <script>
+        (function () {
+            var noms = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(nomsFamille));
+            document.querySelectorAll('input[name^="idpersonne_"]').forEach(function (identifiant) {
+                var nomChamp = identifiant.name;
+                var libelle = document.createElement('input');
+                identifiant.type = 'hidden';
+                identifiant.id = nomChamp;
+                libelle.type = 'text';
+                libelle.name = nomChamp + 'libelle';
+                libelle.id = nomChamp + 'libelle';
+                libelle.className = identifiant.className;
+                libelle.value = noms[nomChamp] || identifiant.value;
+                libelle.autocomplete = 'off';
+                libelle.dataset.acClasse = 'commune.PersonneLib';
+                libelle.dataset.acValeur = 'id';
+                libelle.dataset.acTable = 'personne_lib';
+                libelle.dataset.acColfiltre = 'nomcomplet';
+                libelle.dataset.acAffiche = 'nomcomplet';
+                libelle.dataset.acHidden = nomChamp;
+                identifiant.parentNode.insertBefore(libelle, identifiant);
+            });
+            [@Html.Raw(string.Join(",", lignesFamille))].forEach(function (ligne) {
+                var caseLigne = document.getElementById('checkbox' + ligne);
+                if (caseLigne) caseLigne.checked = true;
+            });
+            if (window.initialiserAutocompleteAPJ) window.initialiserAutocompleteAPJ();
+        })();
+    </script>
     <div class="form-actions"><button class="bouton bouton--principal" type="submit">Enregistrer</button></div>
 </form>
+@if (type is ConstanteCommune.TypeMariage or ConstanteCommune.TypeCertification or ConstanteCommune.TypeLegalisation)
+{
+    @section Scripts {
+        <script>
+            (function () {
+                var choixEpoux = document.getElementById('epoux-exterieur');
+                var formulaireEpoux = document.getElementById('formulaire-epoux');
+                if (choixEpoux && formulaireEpoux) {
+                    function actualiserEpoux() {
+                        formulaireEpoux.hidden = !choixEpoux.checked;
+                        formulaireEpoux.querySelectorAll('input').forEach(function (champ) { champ.disabled = !choixEpoux.checked; });
+                    }
+                    choixEpoux.addEventListener('change', actualiserEpoux);
+                    actualiserEpoux();
+                }
+
+                [['originalpresente', 'originalpresente-checkbox'], ['copiepresentee', 'copiepresentee-checkbox'], ['signatairepresent', 'signatairepresent-checkbox']]
+                    .forEach(function (relation) {
+                        var valeur = document.querySelector('input[type="hidden"][name="' + relation[0] + '"]');
+                        var choix = document.getElementById(relation[1]);
+                        if (!valeur || !choix) return;
+                        choix.checked = valeur.value === '1';
+                        choix.addEventListener('change', function () { valeur.value = choix.checked ? '1' : '0'; });
+                    });
+            })();
+        </script>
+    }
+}
+}

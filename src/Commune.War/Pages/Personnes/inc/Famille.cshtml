@@ -1,0 +1,21 @@
+@model string
+@using System.Data.Common
+@using commune
+@using ApjCore.Utilitaire
+@{
+    List<FamilleLib> lignes = new();
+    using (DbConnection connection = new UtilDB().GetConn())
+        lignes = Personne.Famille(connection, Model);
+}
+<article class="carte"><header class="carte__entete"><h2>Conjoint actuel et enfants</h2></header>
+    @if (lignes.Count == 0) { <p class="vide">Aucun membre de la famille enregistré.</p> }
+    else { <ul class="liste-simple">
+        @foreach (FamilleLib membre in lignes)
+        {
+            <li><span>@membre.lien</span> <a href="/personnes/fiche?id=@membre.idmembre">@membre.membrelib</a>
+                @if (membre.datenaissance.HasValue) { <small>@membre.datenaissance?.ToString("dd/MM/yyyy")</small> }
+                @if (membre.datedeces.HasValue) { <small>Décédé</small> }
+            </li>
+        }
+    </ul> }
+</article>

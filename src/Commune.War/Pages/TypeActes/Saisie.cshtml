@@ -1,0 +1,30 @@
+@page "/type-actes/saisie"
+@using ApjCore.Affichage
+@using commune
+@{
+    var request = Request.Query.ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+    TypeActe type = new();
+    PageInsert pi = new(type, request);
+    pi.setTitre(string.Equals(Request.Query["acte"], "update", StringComparison.OrdinalIgnoreCase)
+        ? "Modifier un type d'acte" : "Créer un type d'acte");
+    pi.getFormu().getChamp("id")?.setLibelle("Code");
+    pi.getFormu().getChamp("id")?.setAutre("readonly");
+    pi.getFormu().getChamp("nom")?.setLibelle("Nom");
+    pi.getFormu().getChamp("prix")?.setLibelle("Prix");
+    pi.getFormu().getChamp("dureevalabilitemo")?.setLibelle("Durée de validité (mois, facultative)");
+    pi.preparerDataFormu();
+    pi.getFormu().makeHtmlInsertTabIndex();
+    bool modification = string.Equals(Request.Query["acte"], "update", StringComparison.OrdinalIgnoreCase);
+}
+<section class="page-heading"><div><p class="eyebrow">Références</p><h1>@pi.getTitre()</h1></div></section>
+<form class="form-shell" method="post" action="/apresTarif.cshtml">
+    <input type="hidden" name="acte" value="@(modification ? "update" : "insert")" />
+    <input type="hidden" name="classe" value="commune.TypeActe" />
+    <input type="hidden" name="bute" value="/type-actes/fiche?id={id}" />
+    @if (!modification)
+    {
+        <label class="champ">Code <input name="id" maxlength="30" required /></label>
+    }
+    @Html.Raw(pi.getFormu().getHtmlInsert())
+    <div class="form-actions"><button class="bouton bouton--principal" type="submit">Enregistrer</button></div>
+</form>

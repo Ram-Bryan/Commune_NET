@@ -1,6 +1,8 @@
 @page "/personnes/fiche"
+@using System.Data.Common
 @using commune
 @using ApjCore.Affichage
+@using ApjCore.Utilitaire
 @{
     IDictionary<string, string> request = Request.Query.ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
     PageConsulte fiche = new PageConsulte(new PersonneLib(), request, null);
@@ -13,17 +15,71 @@
     fiche.getChamp("lieunaissance")?.setLibelle("Lieu de naissance");
     fiche.getChamp("statutlib")?.setLibelle("Statut");
     string id = fiche.getBase().getTuppleID();
+    string onglet = Request.Query["tab"].ToString().ToLowerInvariant();
+    if (!new[] { "logements", "actes", "demandes", "famille" }.Contains(onglet)) onglet = "logements";
+    string detail = onglet switch
+    {
+        "actes" => "~/Pages/Personnes/inc/Actes.cshtml",
+        "demandes" => "~/Pages/Personnes/inc/Demandes.cshtml",
+        "famille" => "~/Pages/Personnes/inc/Famille.cshtml",
+        _ => "~/Pages/Personnes/inc/Logements.cshtml"
+    };
+    List<ResidenceLib> residences = new();
+    ResidenceLib residence = null;
+    string erreur = null;
+    try
+    {
+        using DbConnection connection = new UtilDB().GetConn();
+        residences = Personne.HistoriqueResidences(connection, id);
+        residence = residences.FirstOrDefault();
+    }
+    catch (Exception exception) { erreur = exception.Message; }
     ViewData["Title"] = fiche.getTitre();
 }
-<div class="content-wrapper"><h1 class="box-title">@fiche.getTitre()</h1><div class="row m-0"><div class="col-md-3"></div><div class="col-md-6"><div class="box-fiche"><div class="box"><div class="box-body">
+<section class="page-heading"><div><p class="eyebrow">Personnes</p><h1>@fiche.getTitre()</h1></div></section>
+@if (!string.IsNullOrWhiteSpace(erreur)) { <div class="notice notice-error" role="alert">@erreur</div> }
+<div class="grille-deux">
+<article class="carte">
+    <header class="carte__entete"><h2>Identité et résidence</h2></header>
     @Html.Raw(fiche.getHtml())
-    <br /><div class="box-footer">
-        <a class="btn btn-secondary pull-left" href="/personnes">Retour</a>
-        <a class="btn btn-secondary pull-right" href="/personnes/saisie?id=@id&acte=update">Modifier</a>
-        <form method="post" action="/apresTarif.cshtml" class="pull-right">
-            <input type="hidden" name="acte" value="delete" /><input type="hidden" name="classe" value="commune.Personne" />
-            <input type="hidden" name="id" value="@id" /><input type="hidden" name="bute" value="/personnes" />
-            <button class="btn btn-danger" type="submit">Supprimer</button>
-        </form>
-    </div><br />
-</div></div></div></div></div></div>
+    @if (residence != null)
+    {
+        <dl class="definition">
+            <dt>Logement</dt><dd>@residence.logementlib</dd>
+            <dt>Fokontany</dt><dd>@residence.fokontanylib</dd>
+            <dt>Commune</dt><dd>@residence.communelib</dd>
+            <dt>Depuis</dt><dd>@residence.datedebut?.ToString("dd/MM/yyyy")</dd>
+        </dl>
+    }
+    else { <p class="vide">Aucune résidence enregistrée.</p> }
+    <div class="box-footer">
+        <a class="btn btn-secondary" href="/personnes">Retour</a>
+        <a class="btn btn-secondary" href="/personnes/saisie?id=@id&acte=update">Modifier</a>
+        <form method="post" action="/apresTarif.cshtml"><input type="hidden" name="acte" value="delete" /><input type="hidden" name="classe" value="commune.Personne" /><input type="hidden" name="id" value="@id" /><input type="hidden" name="bute" value="/personnes" /><button class="btn btn-danger" type="submit">Supprimer</button></form>
+    </div>
+</article>
+<article class="carte">
+    <header class="carte__entete"><h2>Carte</h2></header>
+    @if (residence?.longitude != null && residence?.latitude != null) { <div class="carte-carte" id="carte-personne"></div> }
+    else { <p class="vide">Coordonnées indisponibles pour cette résidence.</p> }
+</article>
+</div>
+
+<nav class="nav nav-tabs" aria-label="Détails de la personne">
+    <a class="nav-link @(onglet == "logements" ? "active" : "")" href="/personnes/fiche?id=@id&tab=logements">Logements</a>
+    <a class="nav-link @(onglet == "actes" ? "active" : "")" href="/personnes/fiche?id=@id&tab=actes">Actes</a>
+    <a class="nav-link @(onglet == "demandes" ? "active" : "")" href="/personnes/fiche?id=@id&tab=demandes">Demandes</a>
+    <a class="nav-link @(onglet == "famille" ? "active" : "")" href="/personnes/fiche?id=@id&tab=famille">Famille</a>
+</nav>
+<div class="tab-content">
+    @await Html.PartialAsync(detail, id)
+</div>
+
+@section Styles { <link rel="stylesheet" href="~/js/lib/leaflet/leaflet.css" /> }
+@section Scripts {
+    <script src="~/js/lib/leaflet/leaflet.js"></script>
+    @if (residence?.longitude != null && residence?.latitude != null)
+    {
+        <script>window.fichePersonne('#carte-personne', '@residence.idcommune', '@residence.idfokontany', @residence.longitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), @residence.latitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));</script>
+    }
+}

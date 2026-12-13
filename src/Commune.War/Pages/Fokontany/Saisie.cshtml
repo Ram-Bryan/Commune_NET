@@ -9,6 +9,8 @@
     commune.Fokontany o = new commune.Fokontany();
     ApjCore.Affichage.PageInsert pi = new ApjCore.Affichage.PageInsert(o, request);
     pi.setTitre("Saisie d'un fokontany");
+    pi.getFormu().getChamp("idcommune")?.setPageAppelComplete("commune.CommuneLib", "id", "commune_lib");
+    pi.getFormu().getChamp("idcommune")?.setAutre("data-ac-colfiltre='nom' data-ac-affiche='nom'");
     pi.getFormu().getChamp("nom")?.setLibelle("Nom");
     pi.getFormu().getChamp("idcommune")?.setLibelle("Commune");
     string geojson = string.Empty;

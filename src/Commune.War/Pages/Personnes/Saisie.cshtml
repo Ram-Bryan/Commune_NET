@@ -1,13 +1,21 @@
 @page "/personnes/saisie"
+@using ApjCore.Affichage
+@using commune
 @{
     var request = Request.Query.ToDictionary(
         item => item.Key,
         item => item.Value.ToString(),
         StringComparer.OrdinalIgnoreCase);
 
-    commune.Personne o = new commune.Personne();
-    ApjCore.Affichage.PageInsert pi = new ApjCore.Affichage.PageInsert(o, request);
+    Personne o = new Personne();
+    PageInsert pi = new PageInsert(o, request);
     pi.setTitre("Saisie d'une personne");
+    pi.getFormu().changerEnChamp(new[] { new Liste("idsexe", new Sexe(), "libelle", "id") });
+    foreach (string parent in new[] { "idpere", "idmere" })
+    {
+        pi.getFormu().getChamp(parent)?.setPageAppelComplete("commune.PersonneLib", "id", "personne_lib");
+        pi.getFormu().getChamp(parent)?.setAutre("data-ac-colfiltre='nomcomplet' data-ac-affiche='nomcomplet'");
+    }
     pi.getFormu().getChamp("nom")?.setLibelle("Nom");
     pi.getFormu().getChamp("prenom")?.setLibelle("Prénom");
     pi.getFormu().getChamp("idsexe")?.setLibelle("Sexe");

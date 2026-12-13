@@ -165,6 +165,31 @@ public sealed class Personne : ClassMAPTable
         personne.deleteToTableWithHisto(user, connection);
     }
 
+    public static List<ResidenceLib> HistoriqueResidences(DbConnection connection, string idPersonne)
+    {
+        return Data.Db.Query<ResidenceLib>(connection,
+            "SELECT * FROM residence_lib WHERE idpersonne = ? ORDER BY datedebut DESC, id DESC", idPersonne);
+    }
+
+    public static List<ActePersonneLib> HistoriqueActes(DbConnection connection, string idPersonne)
+    {
+        return Data.Db.Query<ActePersonneLib>(connection,
+            "SELECT * FROM acte_personne_lib WHERE idpersonne = ? ORDER BY dateacte DESC, idacte DESC", idPersonne);
+    }
+
+    public static List<ActeLib> HistoriqueDemandes(DbConnection connection, string idPersonne)
+    {
+        return Data.Db.Query<ActeLib>(connection,
+            "SELECT * FROM acte_lib WHERE iddemandeur = ? ORDER BY dateacte DESC, id DESC", idPersonne);
+    }
+
+    public static List<FamilleLib> Famille(DbConnection connection, string idPersonne)
+    {
+        return Data.Db.Query<FamilleLib>(connection,
+            "SELECT * FROM famille_lib WHERE idpersonne = ? " +
+            "ORDER BY CASE lien WHEN 'CONJOINT' THEN 0 ELSE 1 END, datenaissance, idmembre", idPersonne);
+    }
+
     private void ControlerParents()
     {
         if (!string.IsNullOrWhiteSpace(id) && (idpere == id || idmere == id))
