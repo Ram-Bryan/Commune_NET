@@ -11,7 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorPages(options =>
 {
     options.Conventions.AuthorizeFolder("/");
-    options.Conventions.AllowAnonymousToPage("/Auth/Login");
+    options.Conventions.AllowAnonymousToPage("/login");
     // Parité Java : les JSP n'utilisent pas de jeton CSRF et les formulaires sont
     // générés par le framework (PageInsert / PageInsertMultiple), sans champ caché.
     // Sans cela, tout POST vers module.jsp?but=apresTarif.jsp répond 400 (Bad Request).
@@ -65,7 +65,7 @@ app.MapPost("/logout", async (HttpContext context) =>
 {
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     return Results.Redirect("/login");
-}).RequireAuthorization();
+});
 
 app.MapGet("/autocomplete", (HttpRequest request) =>
 {
