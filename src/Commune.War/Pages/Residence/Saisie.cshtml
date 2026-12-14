@@ -1,0 +1,48 @@
+@page "/residence/saisie"
+@using ApjCore.Affichage
+@using commune
+@{
+    var request = Request.Query.ToDictionary(
+        item => item.Key,
+        item => item.Value.ToString(),
+        StringComparer.OrdinalIgnoreCase);
+
+    Residence o = new Residence();
+    PageInsert pi = new PageInsert(o, request);
+    pi.setTitre("Saisie d'une reidence");
+    pi.getFormu().changerEnChamp(new[] { new Liste("idpersonne", new Personne(), "nom", "id") });
+    pi.getFormu().changerEnChamp(new[] { new Liste("idlogement", new Logement(), "nom", "id") });
+
+@* 
+    foreach (string parent in new[] { "idpere", "idmere" })
+    {
+        pi.getFormu().getChamp(parent)?.setPageAppelComplete("commune.PersonneLib", "id", "personne_lib");
+        pi.getFormu().getChamp(parent)?.setAutre("data-ac-colfiltre='nomcomplet' data-ac-affiche='nomcomplet'");
+    } *@
+    
+    pi.getFormu().getChamp("datedebut")?.setLibelle("Date Debut");
+    pi.getFormu().getChamp("datefin")?.setLibelle("Date Fin");
+
+
+    @* bool modification = string.Equals(request.GetValueOrDefault("acte"), "update", StringComparison.OrdinalIgnoreCase);
+    if (!modification)
+    {
+        // Résidence initiale facultative (« reprise de données ») : la personne est
+        // enregistrée avec un logement, sans acte de résidence.
+        List<ApjCore.Affichage.Champ> champs = new(pi.getFormu().getListeChamp());
+        ApjCore.Affichage.Champ logement = new("idlogement", "Logement (résidence, facultatif)");
+        logement.setPageAppelComplete("commune.LogementLib", "id", "logement_lib");
+        logement.setAutre("data-ac-colfiltre='nom' data-ac-affiche='nom'");
+        champs.Add(logement);
+        pi.getFormu().setListeChamp(champs.ToArray());
+    } *@
+
+    pi.preparerDataFormu();
+    pi.getFormu().makeHtmlInsertTabIndex();
+}
+<section class="page-heading"><div><h1>@pi.getTitre()</h1></div></section>
+<form class="form-shell" method="post" action="/apresTarif.cshtml">
+    <input type="hidden" name="acte" value="insert" /><input type="hidden" name="classe" value="commune.Residence" />
+    <input type="hidden" name="bute" value="/" />
+    @Html.Raw(pi.getFormu().getHtmlInsert())
+</form>

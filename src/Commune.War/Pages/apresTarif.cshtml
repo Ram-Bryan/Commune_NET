@@ -155,11 +155,12 @@
             dateDebut = parsed;
         }
 
-        Residence residence = new()
+        commune.Residence residence = new()
         {
             idpersonne = personne.id,
             idlogement = idLogement,
             datedebut = dateDebut ?? DateTime.Today,
+            datefin = null,
             idactedebut = null
         };
         residence.createObject(userEJB?.getUser()?.getTuppleID(), connection);

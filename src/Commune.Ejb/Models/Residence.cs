@@ -36,4 +36,20 @@ public sealed class Residence : ClassMAPTable
     public void setDatefin(DateTime? value) => datefin = value;
     public string getIdactedebut() => idactedebut;
     public void setIdactedebut(string value) => idactedebut = value;
+
+    public override ClassMAPTable createObject(string u, DbConnection c)
+    {
+        Residence r = Residence.Get(c, id);
+        // Personne p = Personne.Get(c, r.getIdpersonne());
+        // Logement l = Logement.Get(c, r.getIdlogement);
+        using DbCommand command = UtilDB.CreateCommand(c);
+        command.CommandText = "UPDATE RESIDENCE SET datefin = :date WHERE id = :id";
+        command.Parameters.Add(new OracleParameter("date", OracleDbType.Date) { Value = r.getDatefin()});
+        command.Parameters.Add(new OracleParameter("id", OracleDbType.Varchar2) { Value = r.getId()});
+        if (command.ExecuteNonQuery() == 0)
+            throw new InvalidOperationException("Nope : " + r.getId());
+
+        ClassMAPTable result = base.createObject(u, c);
+        return result;
+    }
 }
