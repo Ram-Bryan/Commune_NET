@@ -12,9 +12,3 @@ public enum OperationActe
     LEGALISATION,
     CIN
 }
-
-public static class OperationActeRegistry
-{
-    public static string Operation(OperationActe operation) => ConstanteCommune.Operation(operation);
-    public static OperationActe Parse(string operation) => ConstanteCommune.ParseOperation(operation);
-}

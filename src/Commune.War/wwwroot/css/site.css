@@ -89,6 +89,8 @@
 .table tbody tr.ligne-conjoint-actuel > td { background: #eef5fa; }
 .table tbody tr.ligne-conjoint-actuel .personne-indicateur { color: #1f5f8b; }
 .table tbody tr.ligne-foyer .personne-indicateur { color: #176b3a; }
+.texte-vert { color: #176b3a; }
+.retirer-personne-ligne { min-height: 28px; margin-left: .35rem; padding: .2rem .5rem; font-size: .75rem; }
 .notice-info { color: #14503f; border-color: #b9dccd; background: var(--vert-clair); }
 .formulaire-certification {
     display: inline-flex;

@@ -125,21 +125,36 @@ app.MapGet("/personnes/famille-liee", (HttpRequest request) =>
     using var connection = new UtilDB().GetConn();
     PersonneLib personne = Personne.GetLib(connection, idPersonne);
     if (personne == null) return Results.NotFound();
-    var membres = string.IsNullOrWhiteSpace(personne.idlogement)
-        ? new List<object>()
-        : Personne.Famille(connection, idPersonne)
-            .Where(membre => !membre.datedeces.HasValue && membre.idlogement == personne.idlogement)
-            .GroupBy(membre => membre.idmembre, StringComparer.OrdinalIgnoreCase)
-            .Select(groupe => groupe.First())
-            .Select(membre => new
-            {
-                id = membre.idmembre,
-                nomcomplet = membre.membrelib,
-                lien = membre.lien
-            })
-            .Cast<object>()
-            .ToList();
-    return Results.Json(membres);
+
+    // Foyer d'un déménagement : conjoint et enfants (FAMILLE_LIB) + toutes les
+    // personnes vivant au même logement (PERSONNE_LIB), sans doublon.
+    Dictionary<string, object> membres = new(StringComparer.OrdinalIgnoreCase);
+    foreach (FamilleLib membre in Personne.Famille(connection, idPersonne))
+    {
+        if (membre.datedeces.HasValue) continue;
+        bool familial = string.Equals(membre.lien, "CONJOINT", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(membre.lien, "ENFANT", StringComparison.OrdinalIgnoreCase);
+        bool memeLogement = !string.IsNullOrWhiteSpace(personne.idlogement)
+            && string.Equals(membre.idlogement, personne.idlogement, StringComparison.OrdinalIgnoreCase);
+        if (!familial && !memeLogement) continue;
+        membres[membre.idmembre] = new
+        {
+            id = membre.idmembre,
+            nomcomplet = membre.membrelib,
+            lien = familial ? membre.lien : "FOYER"
+        };
+    }
+    if (!string.IsNullOrWhiteSpace(personne.idlogement))
+    {
+        foreach (PersonneLib voisin in commune.Data.Db.Query<PersonneLib>(connection,
+            "SELECT id, nomcomplet, idlogement FROM personne_lib " +
+            "WHERE idlogement = ? AND id <> ? AND datedeces IS NULL", personne.idlogement, idPersonne))
+        {
+            if (membres.ContainsKey(voisin.id)) continue;
+            membres[voisin.id] = new { id = voisin.id, nomcomplet = voisin.nomcomplet, lien = "FOYER" };
+        }
+    }
+    return Results.Json(membres.Values);
 }).RequireAuthorization();
 
 app.MapGet("/personnes/conjoint", (HttpRequest request) =>

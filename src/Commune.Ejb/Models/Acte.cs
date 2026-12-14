@@ -29,6 +29,13 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
     public string idactecible { get; set; }
     public string designation { get; set; }
 
+    /// <summary>
+    /// Indique qu'un montant a été explicitement saisi. Le montant est prérempli
+    /// avec le prix du type mais reste modifiable avant le visa (0 = gratuit).
+    /// Propriété transitoire, jamais persistée.
+    /// </summary>
+    public bool MontantSaisi { get; set; }
+
     public Acte()
     {
         setNomTable("acte");
@@ -49,7 +56,8 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
     }
 
     public static Acte CreerCertificationOuLegalisation(DbConnection connection, string user, string idType,
-        string idCible, string designation, bool attestation)
+        string idCible, string designation, bool attestation, decimal? montantSaisi = null,
+        DateTime? dateActe = null)
     {
         TypeActe type = RequireType(connection, idType);
         if (type.ciblepossible != 1)
@@ -65,10 +73,12 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
             idtypeacte = type.id,
             idcommune = cible?.idcommune,
             iddemandeur = cible?.iddemandeur,
-            dateacte = DateTime.Today,
+            dateacte = dateActe ?? DateTime.Today,
             dateevenement = cible?.dateevenement ?? cible?.dateacte,
             idactecible = cible?.id,
-            designation = designation?.Trim()
+            designation = designation?.Trim(),
+            montant = montantSaisi ?? type.prix,
+            MontantSaisi = true
         };
         if (cible != null)
             nouvelActe.setFille(PersonneIds(connection, cible.id)
@@ -83,6 +93,7 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
             || string.IsNullOrWhiteSpace(typeSelectionne))
             throw new InvalidOperationException("Sélectionnez un type d'acte valide.");
         idtypeacte = typeSelectionne.Trim();
+        MontantSaisi = request.ContainsKey("montant");
         TypeActe type = RequireType(connection, idtypeacte);
         bool attestation = request.TryGetValue("attestation", out string value)
             && string.Equals(value, "1", StringComparison.Ordinal);
@@ -97,13 +108,14 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         if (request.TryGetValue("idtypeacte", out string typeSelectionne)
             && !string.IsNullOrWhiteSpace(typeSelectionne))
             idtypeacte = typeSelectionne.Trim();
+        MontantSaisi = request.ContainsKey("montant");
         TypeActe typeActe = RequireType(connection, idtypeacte);
         if (typeActe.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible))
         {
             bool attestation = request.TryGetValue("attestation", out string attestationValue)
                 && string.Equals(attestationValue, "1", StringComparison.Ordinal);
             return CreerCertificationOuLegalisation(connection, user, idtypeacte, idactecible,
-                designation, attestation);
+                designation, attestation, MontantSaisi ? montant : null, dateacte);
         }
 
         setFille(children.Cast<ClassFille>().ToArray());
@@ -191,6 +203,11 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         Acte stored = GetBrut(c, id) ?? throw new InvalidOperationException("Acte introuvable.");
         if (stored.etat >= ApjCore.Constante.ConstanteEtat.getEtatValider())
             throw new InvalidOperationException("Un acte visé est définitif : il ne peut pas être supprimé.");
+        int references = Convert.ToInt32(Data.Db.Scalar(c,
+            "SELECT COUNT(*) FROM acte WHERE idactecible = ? OR idacteprecedent = ?", id, id) ?? 0);
+        if (references > 0)
+            throw new InvalidOperationException(
+                "Cet acte est utilisé comme cible ou comme acte précédent : sa suppression est refusée.");
         Data.Db.Execute(c, "DELETE FROM acte_personne WHERE idacte = ?", id);
     }
 
@@ -309,9 +326,10 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
 
         foreach (Personne personne in personnes)
         {
+            OperationActe operation = ConstanteCommune.ParseOperation(type.operation);
             if (personne.datedeces.HasValue
-                && ConstanteCommune.ParseOperation(type.operation) is not OperationActe.DECES
-                    and not OperationActe.DIVORCE)
+                && operation is not (OperationActe.DECES or OperationActe.DIVORCE
+                    or OperationActe.CERTIFICATION or OperationActe.LEGALISATION))
             {
                 throw new InvalidOperationException($"La personne {Nom(personne)} est décédée : aucun nouvel acte ne peut la concerner.");
             }
@@ -381,10 +399,10 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
             case OperationActe.CERTIFICATION:
             case OperationActe.LEGALISATION:
             {
+                // La certification porte sur le document : la personne reprise de
+                // la cible peut être décédée (ex. certification d'un acte de décès).
                 if (type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(acte.idactecible))
                     RequireCibleValidee(connection, acte.idactecible);
-                if (personnes[0].datedeces.HasValue)
-                    throw new InvalidOperationException("La personne concernée doit être vivante.");
                 break;
             }
             case OperationActe.CIN:
@@ -553,6 +571,7 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         if (!communeDeCible)
             idcommune = CommuneDeReference(connection, ids)
                 ?? CommuneDePersonne(connection, iddemandeur)
+                ?? CommuneDeLogement(connection, idlogement)
                 ?? idcommune;
         if (string.IsNullOrWhiteSpace(idcommune))
             throw new InvalidOperationException("La commune de résidence de la personne concernée est obligatoire.");
@@ -566,7 +585,9 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         if (dateevenement.HasValue && dateevenement > dateacte)
             throw new InvalidOperationException("La date de l'événement ne peut pas être postérieure à la date de l'acte.");
 
-        if (creation)
+        if (montant < 0)
+            throw new InvalidOperationException("Le montant ne peut pas être négatif.");
+        if (creation && !MontantSaisi)
             montant = type.prix;
 
         if (operation == OperationActe.CIN && ids.Count > 0)
@@ -819,6 +840,14 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         return Data.Db.Scalar<string>(connection,
             "SELECT f.idcommune FROM residence_actuelle r JOIN logement l ON l.id = r.idlogement " +
             "JOIN fokontany f ON f.id = l.idfokontany WHERE r.idpersonne = ?", idPersonne);
+    }
+
+    private static string CommuneDeLogement(DbConnection connection, string idLogement)
+    {
+        if (string.IsNullOrWhiteSpace(idLogement)) return null;
+        return Data.Db.Scalar<string>(connection,
+            "SELECT f.idcommune FROM logement l JOIN fokontany f ON f.id = l.idfokontany WHERE l.id = ?",
+            idLogement);
     }
 
     private static string CommuneDeReference(DbConnection connection, List<string> ids)

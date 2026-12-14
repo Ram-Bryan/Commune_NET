@@ -57,6 +57,17 @@ public sealed class ActeLib : ClassMAPTable
     public void setIdactecible(string value) => idactecible = value;
     public string getDesignation() => designation;
     public void setDesignation(string value) => designation = value;
+    /// <summary>Libellé lisible utilisé par l'autocomplétion de l'acte cible.</summary>
+    public string getLibelle()
+    {
+        string type = string.IsNullOrWhiteSpace(typeactelib) ? idtypeacte : typeactelib;
+        string date = dateacte.HasValue
+            ? " du " + dateacte.Value.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))
+            : string.Empty;
+        string etat = string.IsNullOrWhiteSpace(etatlib) ? string.Empty : " (" + etatlib + ")";
+        return id + " — " + type + date + etat;
+    }
+
     public string getTypeactelib() => typeactelib;
     public void setTypeactelib(string value) => typeactelib = value;
     public string getCommunelib() => communelib;

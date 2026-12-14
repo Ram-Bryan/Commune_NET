@@ -24,6 +24,9 @@ public sealed class TypeActe : ClassMAPTable
     public override string getTuppleID() => id;
     public override string getAttributIDName() => "id";
 
+    /// <summary>Opération métier lue depuis le registre, jamais depuis une chaîne libre.</summary>
+    public OperationActe Operation => ConstanteCommune.ParseOperation(operation);
+
     public string getId() => id;
     public void setId(string value) => id = value;
     public string getNom() => nom;
@@ -102,6 +105,19 @@ public sealed class TypeActe : ClassMAPTable
             .Any(value => value is not (0 or 1)))
             throw new InvalidOperationException("Les indicateurs du type d'acte doivent valoir 0 ou 1.");
 
+        OperationActe operationMetier = ConstanteCommune.ParseOperation(operation);
+        if (ConstanteCommune.EstCible(operationMetier))
+        {
+            if (ciblepossible != 1)
+                throw new InvalidOperationException(
+                    "Une certification ou une légalisation exige ciblepossible = 1.");
+        }
+        else if (ciblepossible == 1)
+        {
+            throw new InvalidOperationException(
+                "ciblepossible n'est permis que pour une certification ou une légalisation.");
+        }
+
         string sql = "SELECT COUNT(*) FROM type_acte WHERE id = ?";
         if (!creation) sql += " AND id <> ?";
         int doublons = Convert.ToInt32(creation
@@ -124,6 +140,12 @@ public sealed class TypeActe : ClassMAPTable
             OperationActe operation = ConstanteCommune.ParseOperation(type.operation);
             if (!presentes.Add(operation))
                 throw new InvalidOperationException("Plusieurs types utilisent l'opération " + operation + ".");
+            if (ConstanteCommune.EstCible(operation) && type.ciblepossible != 1)
+                throw new InvalidOperationException(
+                    "TYPE_ACTE." + type.id + " : ciblepossible doit valoir 1 pour une certification ou une légalisation.");
+            if (!ConstanteCommune.EstCible(operation) && type.ciblepossible == 1)
+                throw new InvalidOperationException(
+                    "TYPE_ACTE." + type.id + " : ciblepossible n'est permis que pour CERTIFICATION et LEGALISATION.");
         }
 
         OperationActe[] manquantes = Enum.GetValues<OperationActe>().Except(presentes).ToArray();

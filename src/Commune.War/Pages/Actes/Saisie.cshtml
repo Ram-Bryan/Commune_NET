@@ -1,6 +1,7 @@
 @page "/actes/saisie"
 @using System.Data.Common
 @using System.Globalization
+@using System.Text.Json
 @using ApjCore.Affichage
 @using ApjCore.Utilitaire
 @using commune
@@ -11,121 +12,151 @@
         StringComparer.OrdinalIgnoreCase);
 
     string type = Request.Query["type"].ToString().Trim().ToUpperInvariant();
-    bool modification = string.Equals(Request.Query["acte"], "update", StringComparison.OrdinalIgnoreCase);
-    bool typeValide = true;
-    List<TypeActe> types;
+    string idActeModifie = Request.Query["id"].ToString();
+    bool modification = string.Equals(Request.Query["acte"], "update", StringComparison.OrdinalIgnoreCase)
+        && !string.IsNullOrWhiteSpace(idActeModifie);
+    string idCibleQuery = Request.Query["idactecible"].ToString();
+    bool cibleDepuisFiche = !modification && !string.IsNullOrWhiteSpace(idCibleQuery);
+
+    List<TypeActe> types = new();
     TypeActe configuration = null;
-    OperationActe? operationActe = null;
-    string resumeChamps = string.Empty;
+    OperationActe? operation = null;
+    string strategie = "aucune";
+    string resume = string.Empty;
     string resumePersonnes = "Personnes concernées";
-    bool cibleDepuisFiche = false;
-    Acte ciblePreselectionnee = null;
-    string operationSaisie = null;
-    List<string> lignesFamille = new();
-    List<string> membresFoyer = new();
-    Dictionary<string, string> nomsFamille = new(StringComparer.OrdinalIgnoreCase);
+    string erreurPage = null;
+    string cibleLibelle = null;
+    string demandeurLibelle = null;
     int nombreLignes = 1;
+    List<string> lignesFamille = new();
+    Dictionary<string, string> nomsFamille = new(StringComparer.OrdinalIgnoreCase);
     PageInsertMultiple pi = null;
+
+    void AjouterPersonne(string idPersonne, string nom = null)
+    {
+        if (string.IsNullOrWhiteSpace(idPersonne)) return;
+        int index = lignesFamille.Count;
+        string nomChamp = "idpersonne_" + index.ToString(CultureInfo.InvariantCulture);
+        request[nomChamp] = idPersonne;
+        nomsFamille[nomChamp] = string.IsNullOrWhiteSpace(nom) ? idPersonne : nom;
+        lignesFamille.Add(index.ToString(CultureInfo.InvariantCulture));
+        nombreLignes = Math.Max(nombreLignes, index + 1);
+    }
 
     using (DbConnection connection = new UtilDB().GetConn())
     {
         types = TypeActe.Liste(connection);
-        typeValide = types.Count > 0;
-        string idCible = Request.Query["idactecible"].ToString();
-        if (!string.IsNullOrWhiteSpace(idCible))
+        if (types.Count == 0)
         {
-            ciblePreselectionnee = Acte.GetBrut(connection, idCible);
-            if (ciblePreselectionnee == null)
-                throw new InvalidOperationException("L'acte cible est introuvable.");
-            cibleDepuisFiche = true;
-            request["idactecible"] = ciblePreselectionnee.id;
-            request["idcommune"] = ciblePreselectionnee.idcommune;
-            request["iddemandeur"] = ciblePreselectionnee.iddemandeur;
-            request["dateevenement"] = (ciblePreselectionnee.dateevenement ?? ciblePreselectionnee.dateacte)
-                ?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            if (!modification)
-            {
-                List<string> personnesCible = Acte.PersonneIds(connection, ciblePreselectionnee.id);
-                for (int index = 0; index < personnesCible.Count; index++)
-                {
-                    string ligne = index.ToString(CultureInfo.InvariantCulture);
-                    string nomChamp = "idpersonne_" + ligne;
-                    request[nomChamp] = personnesCible[index];
-                    lignesFamille.Add(ligne);
-                    PersonneLib personneCible = Personne.GetLib(connection, personnesCible[index]);
-                    nomsFamille[nomChamp] = personneCible?.nomcomplet ?? personnesCible[index];
-                }
-                nombreLignes = Math.Max(nombreLignes, personnesCible.Count);
-            }
+            erreurPage = "Aucun type d'acte n'est disponible. Vérifiez le registre TYPE_ACTE.";
         }
-        if (modification && !string.IsNullOrWhiteSpace(Request.Query["id"]))
+
+        if (erreurPage == null && modification)
         {
-            string idActe = Request.Query["id"].ToString();
-            Acte acteExistant = Acte.GetBrut(connection, idActe);
-            if (acteExistant != null)
+            Acte acteExistant = Acte.GetBrut(connection, idActeModifie);
+            if (acteExistant == null)
             {
-                type = acteExistant.idtypeacte;
-                typeValide = TypeActe.Get(connection, type) != null;
-                request["id"] = idActe;
+                erreurPage = "Acte introuvable.";
+            }
+            else if (acteExistant.etat != ApjCore.Constante.ConstanteEtat.getEtatCreer())
+            {
+                erreurPage = "Un acte visé est définitif : il ne peut plus être modifié.";
+            }
+            else
+            {
+                type = string.IsNullOrWhiteSpace(type) ? acteExistant.idtypeacte : type;
+                request["id"] = idActeModifie;
                 request["acte"] = "update";
-                List<string> personnesExistantes = Acte.PersonneIds(connection, idActe);
-                for (int index = 0; index < personnesExistantes.Count; index++)
+                foreach (string idPersonne in Acte.PersonneIds(connection, idActeModifie))
                 {
-                    string ligne = index.ToString(CultureInfo.InvariantCulture);
-                    string nomChamp = "idpersonne_" + ligne;
-                    request[nomChamp] = personnesExistantes[index];
-                    lignesFamille.Add(ligne);
-                    PersonneLib personneExistante = Personne.GetLib(connection, personnesExistantes[index]);
-                    nomsFamille[nomChamp] = personneExistante?.nomcomplet ?? personnesExistantes[index];
+                    PersonneLib personne = Personne.GetLib(connection, idPersonne);
+                    AjouterPersonne(idPersonne, personne?.nomcomplet);
                 }
-                nombreLignes = Math.Max(nombreLignes, personnesExistantes.Count);
             }
         }
-        if (typeValide)
-        {
-            TypeActe typeConfiguration = string.IsNullOrWhiteSpace(type) ? null : TypeActe.Get(connection, type);
-            configuration = typeConfiguration;
-            if (typeConfiguration != null)
-            {
-                operationActe = ConstanteCommune.ParseOperation(typeConfiguration.operation);
-                operationSaisie = ConstanteCommune.Operation(operationActe.Value);
-                nombreLignes = Math.Max(1, typeConfiguration.lignesinitiales);
-            }
 
-            // La personne concernée est choisie en premier. Si elle est passée dans
-            // l'URL, on la préremplit ; les autres lignes seront complétées par JS.
-            if (!modification && typeConfiguration != null && !string.IsNullOrWhiteSpace(Request.Query["idpersonne"]))
+        if (erreurPage == null)
+        {
+            configuration = types.FirstOrDefault(item =>
+                string.Equals(item.id, type, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(type) && configuration == null)
+                erreurPage = "Type d'acte introuvable : " + type;
+        }
+
+        if (erreurPage == null && configuration != null)
+        {
+            operation = ConstanteCommune.ParseOperation(configuration.operation);
+            strategie = ConstanteCommune.StrategiePersonnes(operation);
+            resume = ConstanteCommune.ResumeSaisie(operation, configuration);
+            resumePersonnes = configuration.personnesmax.HasValue
+                ? configuration.personnesmin + " à " + configuration.personnesmax.Value + " personne(s) concernée(s)"
+                : configuration.personnesmin + " personne(s) concernée(s) au minimum";
+            nombreLignes = Math.Max(nombreLignes, configuration.lignesinitiales);
+        }
+        else if (erreurPage == null)
+        {
+            resume = ConstanteCommune.ResumeSaisie(null, null);
+        }
+
+        if (erreurPage == null && cibleDepuisFiche)
+        {
+            Acte cible = Acte.GetBrut(connection, idCibleQuery);
+            TypeActe typeCible = cible == null
+                ? null
+                : types.FirstOrDefault(item => string.Equals(item.id, cible.idtypeacte, StringComparison.OrdinalIgnoreCase));
+            if (cible == null)
+                erreurPage = "Acte cible introuvable.";
+            else if (cible.etat != ApjCore.Constante.ConstanteEtat.getEtatValider())
+                erreurPage = "L'acte cible doit être visé.";
+            else if (typeCible == null)
+                erreurPage = "Le type de l'acte cible est introuvable.";
+            else if (ConstanteCommune.EstCible(ConstanteCommune.ParseOperation(typeCible.operation)))
+                erreurPage = "Une certification ou une légalisation ne peut pas être une cible.";
+            else
             {
-                string idPersonne = Request.Query["idpersonne"].ToString();
-                PersonneLib personne = Personne.GetLib(connection, idPersonne);
-                if (personne != null && personne.datedeces == null)
+                cibleLibelle = Acte.GetLib(connection, cible.id)?.getLibelle() ?? cible.id;
+                demandeurLibelle = Personne.GetLib(connection, cible.iddemandeur)?.nomcomplet ?? cible.iddemandeur;
+                request["idactecible"] = cible.id;
+                request["idcommune"] = cible.idcommune;
+                request["iddemandeur"] = cible.iddemandeur;
+                request["dateevenement"] = (cible.dateevenement ?? cible.dateacte)
+                    ?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                foreach (string idPersonne in Acte.PersonneIds(connection, cible.id))
                 {
-                    request["idpersonne_0"] = idPersonne;
-                    nomsFamille["idpersonne_0"] = personne.nomcomplet;
-                    lignesFamille.Add("0");
-                    int ligne = 1;
-                    if (operationActe == OperationActe.DEMENAGEMENT && !string.IsNullOrWhiteSpace(personne.idlogement))
-                    {
-                        foreach (FamilleLib membre in Personne.Famille(connection, idPersonne))
-                        {
-                            if (membre.datedeces.HasValue || membre.idlogement != personne.idlogement) continue;
-                            request["idpersonne_" + ligne] = membre.idmembre;
-                            nomsFamille["idpersonne_" + ligne] = membre.membrelib;
-                            membresFoyer.Add(membre.idmembre);
-                            lignesFamille.Add(ligne.ToString(CultureInfo.InvariantCulture));
-                            ligne++;
-                        }
-                    }
-                    request["ids"] = string.Join(",", lignesFamille);
-                    nombreLignes = Math.Max(nombreLignes, Math.Max(1, ligne));
+                    PersonneLib personne = Personne.GetLib(connection, idPersonne);
+                    AjouterPersonne(idPersonne, personne?.nomcomplet);
                 }
             }
+        }
 
+        if (erreurPage == null && !modification && !cibleDepuisFiche
+            && !string.IsNullOrWhiteSpace(Request.Query["idpersonne"]))
+        {
+            string idPersonne = Request.Query["idpersonne"].ToString();
+            PersonneLib personne = Personne.GetLib(connection, idPersonne);
+            if (personne != null && !personne.datedeces.HasValue)
+            {
+                AjouterPersonne(idPersonne, personne.nomcomplet);
+                if (operation == OperationActe.DEMENAGEMENT && !string.IsNullOrWhiteSpace(personne.idlogement))
+                {
+                    foreach (FamilleLib membre in Personne.Famille(connection, idPersonne))
+                    {
+                        if (membre.datedeces.HasValue) continue;
+                        if (!string.Equals(membre.idlogement, personne.idlogement, StringComparison.OrdinalIgnoreCase)) continue;
+                        AjouterPersonne(membre.idmembre, membre.membrelib);
+                    }
+                }
+            }
+        }
+
+        if (erreurPage == null)
+        {
             request["idtypeacte"] = type;
             Acte mere = new();
             ActePersonne fille = new();
             pi = new PageInsertMultiple(mere, fille, request, nombreLignes, lignesFamille.ToArray());
             pi.setTitre("Saisie d'un acte");
+
             Liste listeType = new("idtypeacte", new TypeActe(), "nom", "id");
             pi.getFormu().changerEnChamp(new[]
             {
@@ -134,144 +165,130 @@
                 new Liste("idacteprecedent", new ActeLib(), "id", "id")
             });
 
-            bool estNaissance = operationActe == OperationActe.NAISSANCE;
-            bool estDeces = operationActe == OperationActe.DECES;
-            bool estMariage = operationActe == OperationActe.MARIAGE;
-            bool estDivorce = operationActe == OperationActe.DIVORCE;
-            bool estDemenagement = operationActe == OperationActe.DEMENAGEMENT;
-            bool estCin = operationActe == OperationActe.CIN;
-            bool estCible = typeConfiguration?.ciblepossible == 1;
-            bool utiliseDateEvenement = estNaissance || estDeces || estMariage || estDivorce || estDemenagement;
-            bool utiliseLogement = estNaissance || estDemenagement;
-
             var champType = pi.getFormu().getChamp("idtypeacte");
             champType?.setLibelle("Type d'acte");
             champType?.setObligatoire(true);
             champType?.setValeur(type);
+            if (cibleDepuisFiche) champType?.setVisible(false);
 
-            // La commune qui délivre n'est plus saisie : elle se déduit de la
-            // résidence de la personne concernée (logement -> fokontany -> commune).
+            // La commune est toujours déduite : résidence de la personne concernée,
+            // ou commune de l'acte cible pour une certification/légalisation.
             pi.getFormu().getChamp("idcommune")?.setVisible(false);
 
             var champDemandeur = pi.getFormu().getChamp("iddemandeur");
-            champDemandeur?.setLibelle("Personne demandeuse *");
+            champDemandeur?.setLibelle("Demandeur");
             champDemandeur?.setObligatoire(true);
             champDemandeur?.setPageAppelComplete("commune.PersonneLib", "id", "personne_lib");
             champDemandeur?.setAutre("data-ac-colfiltre='nomcomplet' data-ac-affiche='nomcomplet'");
+            if (cibleDepuisFiche) champDemandeur?.setVisible(false);
 
             var champDateActe = pi.getFormu().getChamp("dateacte");
             champDateActe?.setLibelle("Date de l'acte");
+            champDateActe?.setObligatoire(true);
             if (champDateActe != null && string.IsNullOrWhiteSpace(champDateActe.getValeur()))
                 champDateActe.setValeur(DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
 
             var champDateEvenement = pi.getFormu().getChamp("dateevenement");
-            champDateEvenement?.setVisible(utiliseDateEvenement);
-            if (utiliseDateEvenement && champDateEvenement != null)
-            {
-                bool obligatoire = typeConfiguration?.dateevenementobligatoire == 1;
-                string libelle = estDeces ? "Date du décès" : "Date de l'événement";
-                champDateEvenement.setLibelle(libelle + (obligatoire ? " *" : ""));
-                champDateEvenement.setObligatoire(obligatoire);
-            }
+            bool dateEvenementObligatoire = configuration?.dateevenementobligatoire == 1;
+            champDateEvenement?.setLibelle("Date de l'événement" + (dateEvenementObligatoire ? " *" : string.Empty));
+            champDateEvenement?.setObligatoire(dateEvenementObligatoire);
 
             var champLogement = pi.getFormu().getChamp("idlogement");
-            champLogement?.setVisible(utiliseLogement);
-            if (utiliseLogement && champLogement != null)
-            {
-                bool obligatoire = typeConfiguration?.logementobligatoire == 1;
-                string libelle = estDemenagement ? "Logement de destination" : "Logement (facultatif)";
-                champLogement.setLibelle(libelle + (obligatoire ? " *" : ""));
-                champLogement.setObligatoire(obligatoire);
-            }
+            bool logementObligatoire = configuration?.logementobligatoire == 1;
+            champLogement?.setLibelle("Logement" + (logementObligatoire ? " *" : string.Empty));
+            champLogement?.setObligatoire(logementObligatoire);
 
             var champActePrecedent = pi.getFormu().getChamp("idacteprecedent");
-            champActePrecedent?.setVisible(estCin);
             champActePrecedent?.setLibelle("Acte précédent (renouvellement)");
-            if (estCin && typeConfiguration != null)
+            if (champActePrecedent is Liste listePrecedent)
             {
-                ((Liste)champActePrecedent)?.setApresW(" AND idtypeacte = '" + type
-                    + "' AND etat = " + ApjCore.Constante.ConstanteEtat.getEtatValider());
-                string idPersonne = Request.Query["idpersonne"].ToString();
-                if (!string.IsNullOrWhiteSpace(idPersonne))
-                    champActePrecedent?.setDefaut(Acte.DernierActeTypeVise(connection, idPersonne, typeConfiguration.id));
+                string filtre = " AND etat = " + ApjCore.Constante.ConstanteEtat.getEtatValider();
+                if (operation == OperationActe.CIN && configuration != null)
+                    filtre += " AND idtypeacte = '" + configuration.id + "'";
+                listePrecedent.setApresW(filtre);
+            }
+            if (operation == OperationActe.CIN && configuration != null
+                && !string.IsNullOrWhiteSpace(Request.Query["idpersonne"]))
+            {
+                champActePrecedent?.setDefaut(Acte.DernierActeTypeVise(connection,
+                    Request.Query["idpersonne"].ToString(), configuration.id));
             }
 
             var champCible = pi.getFormu().getChamp("idactecible");
-            champCible?.setVisible(estCible);
-            champCible?.setLibelle("Acte cible (ou désignation)");
+            champCible?.setLibelle("Acte cible");
             champCible?.setPageAppelComplete("commune.ActeLib", "id", "acte_lib");
-            champCible?.setAutre("data-ac-colfiltre='id' data-ac-affiche='id'");
-            if (cibleDepuisFiche)
-                champCible?.setAutre("readonly");
+            champCible?.setAutre("data-ac-colfiltre='id' data-ac-affiche='libelle'");
+            if (cibleDepuisFiche) champCible?.setVisible(false);
 
             var champDesignation = pi.getFormu().getChamp("designation");
-            champDesignation?.setVisible(estCible);
             champDesignation?.setLibelle("Désignation (si aucun acte cible)");
 
-            TypeActe tarif = types.FirstOrDefault(item => item.id == type);
-            if (tarif != null) pi.getFormu().getChamp("montant")?.setValeur(tarif.prix.ToString(CultureInfo.InvariantCulture));
-            pi.getFormu().getChamp("montant")?.setVisible(false);
-            pi.getFormu().getChamp("iduser")?.setVisible(false);
-            pi.getFormu().getChamp("iduser")?.setDefaut("0");
-            pi.getFormu().getChamp("etat")?.setVisible(false);
-            pi.getFormu().getChamp("etat")?.setDefaut(ApjCore.Constante.ConstanteEtat.getEtatCreer().ToString(CultureInfo.InvariantCulture));
-            pi.getFormu().getChamp("dateexpiration")?.setVisible(false);
-            pi.getFormu().getChamp("id")?.setVisible(false);
+            var champMontant = pi.getFormu().getChamp("montant");
+            champMontant?.setLibelle("Montant");
+            champMontant?.setObligatoire(true);
+            if (champMontant != null && configuration != null && !modification)
+                champMontant.setValeur(configuration.prix.ToString(CultureInfo.InvariantCulture));
 
-            pi.getFormufle().getChamp("idpersonne_0")?.setLibelle("Personne concernée");
-            ApjCore.Affichage.Champ autocompletePersonne = new("idpersonne");
-            autocompletePersonne.setPageAppelComplete("commune.PersonneLib", "id", "personne_lib");
-            autocompletePersonne.setAutre("data-ac-colfiltre='nomcomplet' data-ac-affiche='nomcomplet'");
-            autocompletePersonne.setLibelle("Personne concernée");
-            pi.getFormufle().changerEnChamp(new[] { autocompletePersonne });
+            var champDateExpiration = pi.getFormu().getChamp("dateexpiration");
+            champDateExpiration?.setLibelle("Date d'expiration (calculée)");
+            champDateExpiration?.setAutre("readonly");
+
+            var champEtat = pi.getFormu().getChamp("etat");
+            champEtat?.setVisible(false);
+            champEtat?.setDefaut(ApjCore.Constante.ConstanteEtat.getEtatCreer().ToString(CultureInfo.InvariantCulture));
+
+            var champUser = pi.getFormu().getChamp("iduser");
+            champUser?.setVisible(false);
+            champUser?.setDefaut("0");
+
+            if (modification) pi.getFormu().getChamp("id")?.setVisible(false);
+
+            // Préremplissage demandeur / commune / cible / date : PageInsert ne lit
+            // pas la requête pour les champs mère. Sans cette boucle, la cible
+            // choisie depuis la fiche serait perdue à l'envoi du formulaire.
+            foreach (ApjCore.Affichage.Champ champ in pi.getFormu().getListeChamp())
+            {
+                if (champ == null) continue;
+                if (request.TryGetValue(champ.getNom(), out string valeurRequete)
+                    && !string.IsNullOrWhiteSpace(valeurRequete))
+                {
+                    champ.setValeur(valeurRequete);
+                }
+            }
+
+            // Une instance de champ par ligne : changerEnChamp réutilise le même
+            // objet pour toutes les lignes, ce qui n'afficherait qu'une seule personne.
+            ApjCore.Affichage.Champ[] champsFille = pi.getFormufle().getListeChamp();
+            for (int index = 0; index < champsFille.Length; index++)
+            {
+                ApjCore.Affichage.Champ champFille = champsFille[index];
+                string nomChamp = champFille?.getNom() ?? string.Empty;
+                if (!nomChamp.StartsWith("idpersonne_", StringComparison.OrdinalIgnoreCase)) continue;
+                int ligne = int.TryParse(nomChamp["idpersonne_".Length..], out int numero) ? numero : 0;
+                ApjCore.Affichage.Champ autocompletePersonne = new(nomChamp);
+                autocompletePersonne.setLibelle(ligne == 0 ? "Personne concernée" : "Personne " + (ligne + 1));
+                autocompletePersonne.setValeur(champFille.getValeur());
+                autocompletePersonne.setVisible(champFille.getVisible());
+                autocompletePersonne.setPageAppelComplete("commune.PersonneLib", "id", "personne_lib");
+                autocompletePersonne.setAutre("data-ac-colfiltre='nomcomplet' data-ac-affiche='nomcomplet'");
+                champsFille[index] = autocompletePersonne;
+            }
             pi.getFormufle().setColOrdre(new[] { "idpersonne" });
             pi.preparerDataFormu();
-            pi.getFormu().makeHtmlInsertTabIndex();
-            pi.getFormufle().makeHtmlInsertTableauIndex();
-
-            resumeChamps = operationActe switch
-            {
-                OperationActe.NAISSANCE =>
-                    "Personne concernée : le nouveau-né. Le logement et la date de l'événement sont facultatifs ; "
-                    + "la résidence sera déduite de l'acte, sinon de la mère ou du père.",
-                OperationActe.DECES =>
-                    "Personne concernée : le défunt. La date du décès est obligatoire. Elle sera enregistrée "
-                    + "sur la personne au visa de l'acte.",
-                OperationActe.MARIAGE =>
-                    "Deux personnes concernées, vivantes, distinctes, non déjà mariées, non parent/enfant, âgées "
-                    + "d'au moins " + (typeConfiguration?.ageminimum ?? 18) + " ans. Au moins une doit résider "
-                    + "dans la commune de l'acte.",
-                OperationActe.DIVORCE =>
-                    "Deux personnes concernées : la personne choisie et son conjoint actuel. "
-                    + "Un mariage ouvert entre les deux personnes est obligatoire.",
-                OperationActe.RESIDENCE =>
-                    "Une personne concernée vivante, avec une résidence actuelle.",
-                OperationActe.DEMENAGEMENT =>
-                    "Une ou plusieurs personnes reliées par un mariage ouvert ou un lien de filiation. "
-                    + "Le logement de destination est obligatoire et doit être différent du logement actuel. "
-                    + "La date de début doit être strictement postérieure à la dernière résidence.",
-                OperationActe.CIN =>
-                    "Une personne concernée vivante, âgée d'au moins " + (typeConfiguration?.ageminimum ?? 18)
-                    + " ans, sans autre demande de CIN en cours. L'acte précédent est utilisé en cas de renouvellement.",
-                OperationActe.CERTIFICATION or OperationActe.LEGALISATION =>
-                    "Une personne concernée vivante, un acte cible visé (ou une désignation) et l'attestation vérifiée.",
-                _ => "Sélectionnez le type d'acte pour connaître les champs nécessaires."
-            };
-
-            if (typeConfiguration != null)
-            {
-                resumePersonnes = typeConfiguration.personnesmax.HasValue
-                    ? typeConfiguration.personnesmin + " à " + typeConfiguration.personnesmax.Value + " personne(s) concernée(s)"
-                    : typeConfiguration.personnesmin + " personne(s) concernée(s) au minimum";
-            }
         }
     }
+
+    string[] champsVisibles =
+    {
+        "idtypeacte", "iddemandeur", "dateacte", "dateevenement", "idlogement",
+        "idacteprecedent", "idactecible", "designation", "montant", "dateexpiration"
+    };
 }
-@if (pi == null)
+@if (erreurPage != null)
 {
     <section class="page-heading"><div><h1>Saisie d'un acte</h1></div></section>
-    <div class="notice notice-error" role="alert">Aucun type d'acte n'est disponible. Vérifiez le registre des types d'acte.</div>
-    <a class="button button-quiet" href="/actes">Retour</a>
+    <div class="notice notice-error" role="alert">@erreurPage</div>
+    <a class="button button-quiet" href="/actes">Retour aux actes</a>
 }
 else
 {
@@ -279,61 +296,144 @@ else
     <form class="form-shell" id="formulaire-acte" method="post" action="/apresMultiple.cshtml">
         <input name="acte" type="hidden" value="@(modification ? "updateinsert" : "insert")" />
         <input name="bute" type="hidden" value="@(modification ? "/actes/fiche" : "/actes")" />
-        @if (modification) { <input name="id" type="hidden" value="@Request.Query["id"]" /> }
         <input name="classe" type="hidden" value="commune.Acte" />
         <input name="classefille" type="hidden" value="commune.ActePersonne" />
         <input name="nomtable" type="hidden" value="acte" />
         <input name="nombreLigne" type="hidden" value="@nombreLignes" />
         <input name="colonneMere" type="hidden" value="idacte" />
 
-        @Html.Raw(pi.getFormu().getChamp("idtypeacte")?.getHtmlInsert())
-        <p class="aide">@resumeChamps</p>
-        <p class="notice notice-info" id="alerte-acte" hidden></p>
+        <fieldset class="fieldset">
+            <legend>1. Type d'acte</legend>
+            @if (cibleDepuisFiche)
+            {
+                <div class="mb-3">
+                    <label class="form-label">Type d'acte</label>
+                    <input class="form-control" value="@configuration?.nom" readonly />
+                    <p class="aide">Type imposé par le bouton de la fiche. Revenez à la fiche pour changer de document.</p>
+                </div>
+                @Html.Raw(pi.getFormu().getChamp("idtypeacte")?.getHtmlInsert())
+            }
+            else
+            {
+                @Html.Raw(pi.getFormu().getChamp("idtypeacte")?.getHtmlInsert())
+                <p class="aide">Le formulaire s'adapte au type choisi. Tous les champs restent visibles ; le serveur ignore ceux qui ne concernent pas ce type.</p>
+            }
+            <p class="notice notice-info" id="resume-type">@resume</p>
+        </fieldset>
 
-        <h2>@resumePersonnes</h2>
-        <p class="aide">Choisissez d'abord la personne concernée dans la première ligne : c'est elle qui définit le logement, le conjoint et les personnes liées.</p>
-        @Html.Raw(pi.getFormufle().getHtmlTableauInsert())
-        <div class="form-actions">
-            <button class="bouton bouton--secondaire" type="button" id="ajouter-personne-ligne">Ajouter une personne</button>
-        </div>
+        <fieldset class="fieldset">
+            <legend>2. Personnes concernées</legend>
+            <p class="aide">
+                <strong>@resumePersonnes.</strong>
+                La première ligne est la personne de référence : titulaire, défunt, nouveau-né, demandeur du document...
+                Les lignes cochées seront enregistrées.
+            </p>
+            @if (strategie == "foyer")
+            {
+                <p class="aide">Le conjoint, les enfants et les personnes du même logement sont proposés automatiquement et marqués <strong class="texte-vert">✓</strong>.</p>
+            }
+            else if (strategie == "mariage")
+            {
+                <p class="aide">Un candidat déjà marié ou parent/enfant de la référence est signalé en rouge. Aucune ligne n'est masquée.</p>
+            }
+            else if (strategie == "conjoint")
+            {
+                <p class="aide">Le conjoint actuel est proposé automatiquement.</p>
+            }
+            <p class="notice notice-info" id="alerte-acte" hidden></p>
+            @Html.Raw(pi.getFormufle().getHtmlTableauInsert())
+            <div class="form-actions">
+                <button class="bouton bouton--discret" type="button" id="ajouter-personne-ligne">Ajouter une personne</button>
+            </div>
+        </fieldset>
 
-        @Html.Raw(pi.getFormu().getChamp("iddemandeur")?.getHtmlInsert())
-        @Html.Raw(pi.getFormu().getChamp("dateacte")?.getHtmlInsert())
-        @Html.Raw(pi.getFormu().getChamp("dateevenement")?.getHtmlInsert())
-        @Html.Raw(pi.getFormu().getChamp("idlogement")?.getHtmlInsert())
-        @Html.Raw(pi.getFormu().getChamp("idacteprecedent")?.getHtmlInsert())
-        @Html.Raw(pi.getFormu().getChamp("idactecible")?.getHtmlInsert())
-        @Html.Raw(pi.getFormu().getChamp("designation")?.getHtmlInsert())
+        <fieldset class="fieldset">
+            <legend>3. Acte</legend>
+            @if (cibleDepuisFiche)
+            {
+                <div class="mb-3">
+                    <label class="form-label">Demandeur</label>
+                    <input class="form-control" value="@demandeurLibelle" readonly />
+                    <p class="aide">Repris de l'acte cible.</p>
+                </div>
+                @Html.Raw(pi.getFormu().getChamp("iddemandeur")?.getHtmlInsert())
+            }
+            else
+            {
+                @Html.Raw(pi.getFormu().getChamp("iddemandeur")?.getHtmlInsert())
+                <p class="aide">Personne qui demande l'acte ; elle peut différer de la personne concernée.</p>
+            }
+            @Html.Raw(pi.getFormu().getChamp("dateacte")?.getHtmlInsert())
+            <p class="aide">Date de délivrance de l'acte.</p>
+            @Html.Raw(pi.getFormu().getChamp("dateevenement")?.getHtmlInsert())
+            <p class="aide">Obligatoire pour un décès ; facultative pour un mariage, un divorce ou un déménagement.</p>
+            @Html.Raw(pi.getFormu().getChamp("idlogement")?.getHtmlInsert())
+            <p class="aide">Obligatoire pour un déménagement (logement de destination) ; facultatif pour une naissance.</p>
+            @Html.Raw(pi.getFormu().getChamp("idacteprecedent")?.getHtmlInsert())
+            <p class="aide">Utilisé pour un renouvellement de CIN : dernier acte visé du même type.</p>
+            <p class="aide">La commune est déduite automatiquement de la résidence de la personne concernée (ou de l'acte cible).</p>
+        </fieldset>
 
-        @if (configuration?.attestationobligatoire == 1)
-        {
-            <fieldset class="fieldset">
-                <legend>Attestation</legend>
-                <label class="case"><input type="checkbox" name="attestation" value="1" required /> Attestation vérifiée *</label>
-            </fieldset>
-        }
+        <fieldset class="fieldset">
+            <legend>4. Document visé (certification / légalisation)</legend>
+            @if (cibleDepuisFiche)
+            {
+                <div class="mb-3">
+                    <label class="form-label">Acte cible</label>
+                    <input class="form-control" value="@cibleLibelle" readonly />
+                    <p class="aide">La certification reprend le demandeur, la commune et les personnes de cet acte.</p>
+                </div>
+                @Html.Raw(pi.getFormu().getChamp("idactecible")?.getHtmlInsert())
+            }
+            else
+            {
+                @Html.Raw(pi.getFormu().getChamp("idactecible")?.getHtmlInsert())
+                <p class="aide">Réservé à une certification ou une légalisation : acte visé à certifier. Ignoré pour les autres types.</p>
+            }
+            @Html.Raw(pi.getFormu().getChamp("designation")?.getHtmlInsert())
+            <p class="aide">Texte alternatif décrivant le document lorsque aucun acte cible n'est choisi.</p>
+            <div class="mb-3">
+                <label class="case" for="attestation">
+                    <input type="checkbox" name="attestation" id="attestation" value="1" @(configuration?.attestationobligatoire == 1 ? "required" : null) />
+                    @ConstanteCommune.LibelleAttestation(operation)
+                </label>
+                <p class="aide">Obligatoire uniquement lorsque le type l'exige. L'attestation n'est jamais enregistrée.</p>
+            </div>
+        </fieldset>
+
+        <fieldset class="fieldset">
+            <legend>5. Montant et validité</legend>
+            @Html.Raw(pi.getFormu().getChamp("montant")?.getHtmlInsert())
+            <p class="aide">Prérempli avec le prix du type ; modifiable avant le visa (0 = gratuit).</p>
+            @Html.Raw(pi.getFormu().getChamp("dateexpiration")?.getHtmlInsert())
+            <p class="aide">Calculée automatiquement pour une CIN à partir de la durée de validité du type.</p>
+        </fieldset>
 
         @foreach (var champ in pi.getFormu().getListeChamp())
         {
             string nom = champ?.getNom() ?? string.Empty;
-            if (nom is "idtypeacte" or "iddemandeur" or "dateacte" or "dateevenement"
-                or "idlogement" or "idacteprecedent" or "idactecible" or "designation") continue;
+            if (champsVisibles.Contains(nom, StringComparer.OrdinalIgnoreCase)) continue;
             @Html.Raw(champ.getHtmlInsert())
         }
 
-        <div class="form-actions"><button class="bouton bouton--principal" type="submit">Enregistrer</button></div>
+        <div class="form-actions">
+            <a class="bouton bouton--discret" href="@(modification ? "/actes/fiche?id=" + Uri.EscapeDataString(idActeModifie) : "/actes")">Annuler</a>
+            <button class="bouton bouton--principal" type="submit">Enregistrer</button>
+        </div>
     </form>
 
     <script>
         (function () {
-            var operation = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(operationSaisie));
-            var personnesMin = @(configuration?.personnesmin ?? 1);
-            var personnesMax = @(configuration?.personnesmax.HasValue == true ? configuration.personnesmax.Value.ToString(CultureInfo.InvariantCulture) : "null");
-            var noms = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(nomsFamille));
+            var mode = @Html.Raw(JsonSerializer.Serialize(strategie));
+            var operationMariage = @Html.Raw(JsonSerializer.Serialize(ConstanteCommune.Operation(OperationActe.MARIAGE)));
+            var noms = @Html.Raw(JsonSerializer.Serialize(nomsFamille));
+            var personnesMax = @Html.Raw(configuration?.personnesmax?.ToString(CultureInfo.InvariantCulture) ?? "null");
+            var modification = @Html.Raw(JsonSerializer.Serialize(modification));
+            var idActe = @Html.Raw(JsonSerializer.Serialize(idActeModifie));
+            var idPersonneInitiale = @Html.Raw(JsonSerializer.Serialize(Request.Query["idpersonne"].ToString()));
             var tableBody = document.querySelector('#formulaire-acte .table-responsive table tbody');
             var addButton = document.getElementById('ajouter-personne-ligne');
             var lineCount = document.querySelector('input[name="nombreLigne"]');
-            var formulaire = document.getElementById('formulaire-acte');
             var alerte = document.getElementById('alerte-acte');
             if (!tableBody || !lineCount) return;
 
@@ -382,6 +482,7 @@ else
                 texte.id = cache.name + 'libelle';
                 texte.className = cache.className;
                 texte.autocomplete = 'off';
+                texte.placeholder = 'Nom et prénom';
                 texte.value = noms[cache.name] || cache.value || '';
                 texte.dataset.acClasse = 'commune.PersonneLib';
                 texte.dataset.acValeur = 'id';
@@ -405,18 +506,20 @@ else
             function actualiserLigne(row) {
                 var cache = champCache(row);
                 if (!cache) return;
+                var caseLigne = row.querySelector('input[name="ids"]');
+                if (caseLigne) caseLigne.checked = !!cache.value;
                 var indice = Number.parseInt(cache.name.split('_').pop(), 10);
                 if (indice === 0) {
-                    if (operation === 'MARIAGE') verifierReferenceMariage();
+                    if (mode === 'mariage') verifierReferenceMariage();
                     return;
                 }
                 if (!cache.value) {
                     retirerEtats(row);
                     return;
                 }
-                if (operation === 'MARIAGE') verifierCandidatMariage(row);
-                else if (operation === 'DIVORCE') marquerConjoint(row);
-                else if (operation === 'DEMENAGEMENT') marquerFoyer(row);
+                if (mode === 'mariage') verifierCandidatMariage(row);
+                else if (mode === 'conjoint') marquerConjoint(row);
+                else if (mode === 'foyer') marquerFoyer(row);
                 else retirerEtats(row);
             }
 
@@ -438,7 +541,7 @@ else
                 row.classList.toggle('ligne-foyer', !!duFoyer);
                 row.classList.toggle('ligne-invalide', !!cache.value && !duFoyer);
                 if (marqueur) {
-                    marqueur.textContent = duFoyer ? '✓ Foyer lié' : (cache.value ? 'Hors foyer' : '');
+                    marqueur.textContent = duFoyer ? '✓ Même foyer' : (cache.value ? 'Hors foyer' : '');
                     marqueur.hidden = !cache.value;
                 }
             }
@@ -447,7 +550,7 @@ else
                 if (!reference || !reference.value) return;
                 var row = reference.closest('tr');
                 var marqueur = indicateur(row);
-                var url = '/personnes/relations-mariage?operation=MARIAGE'
+                var url = '/personnes/relations-mariage?operation=' + encodeURIComponent(operationMariage)
                     + '&reference=' + encodeURIComponent(reference.value)
                     + '&candidate=' + encodeURIComponent(reference.value);
                 fetch(url, { headers: { 'Accept': 'application/json' } })
@@ -476,7 +579,7 @@ else
                 }
                 row._sequenceMariage = (row._sequenceMariage || 0) + 1;
                 var sequence = row._sequenceMariage;
-                var url = '/personnes/relations-mariage?operation=MARIAGE'
+                var url = '/personnes/relations-mariage?operation=' + encodeURIComponent(operationMariage)
                     + '&reference=' + encodeURIComponent(reference.value)
                     + '&candidate=' + encodeURIComponent(cache.value);
                 fetch(url, { headers: { 'Accept': 'application/json' } })
@@ -490,7 +593,7 @@ else
                         if (marqueur) {
                             marqueur.textContent = memePersonne ? 'Même personne'
                                 : relation.dejaMarie ? 'Déjà marié(e)'
-                                : relation.parentEnfant ? 'Parent/enfant' : '';
+                                : relation.parentEnfant ? 'Parent' : '';
                             marqueur.hidden = !invalide;
                         }
                     })
@@ -541,9 +644,6 @@ else
                 clone.querySelectorAll('td.autocomplete-apj').forEach(function (cellule) { cellule.classList.remove('autocomplete-apj'); });
                 clone.querySelectorAll('.personne-indicateur, .retirer-personne-ligne, .personne-foyer-lie, .personne-relation-alerte')
                     .forEach(function (element) { element.remove(); });
-                // La ligne modèle contient déjà le champ texte d'autocomplétion
-                // fabriqué par configurerLigne. On le retire pour laisser
-                // configurerLigne recréer un champ propre sur la nouvelle ligne.
                 clone.querySelectorAll('input[name]').forEach(function (input) {
                     if (/^idpersonne_\d+libelle$/.test(input.name)) input.remove();
                 });
@@ -567,17 +667,28 @@ else
                 return clone;
             }
 
+            function indexMax() {
+                var maximum = -1;
+                Array.from(tableBody.rows).forEach(function (row) {
+                    var cache = champCache(row);
+                    if (!cache) return;
+                    var indice = Number.parseInt(cache.name.split('_').pop(), 10);
+                    if (!Number.isNaN(indice) && indice > maximum) maximum = indice;
+                });
+                return maximum;
+            }
+
             function assurerLigne(index) {
                 while (tableBody.rows.length <= index) {
                     if (personnesMax != null && tableBody.rows.length >= personnesMax) return null;
-                    if (!creerLigne(tableBody.rows.length)) return null;
+                    if (!creerLigne(indexMax() + 1)) return null;
                 }
                 return tableBody.rows[index] || null;
             }
 
             function ajouterLigne() {
                 if (personnesMax != null && tableBody.rows.length >= personnesMax) return null;
-                var index = Math.max(nextIndex, tableBody.rows.length);
+                var index = Math.max(nextIndex, indexMax() + 1);
                 nextIndex = index + 1;
                 return creerLigne(index);
             }
@@ -594,7 +705,7 @@ else
                 if (!cellule || cellule.querySelector('.retirer-personne-ligne')) return;
                 var bouton = document.createElement('button');
                 bouton.type = 'button';
-                bouton.className = 'retirer-personne-ligne';
+                bouton.className = 'bouton bouton--danger retirer-personne-ligne';
                 bouton.textContent = 'Retirer';
                 bouton.setAttribute('aria-label', 'Retirer cette personne');
                 bouton.disabled = index === 0;
@@ -603,7 +714,8 @@ else
                         viderLigne(row);
                     } else {
                         row.remove();
-                        lineCount.value = String(tableBody.rows.length);
+                        nextIndex = indexMax() + 1;
+                        lineCount.value = String(Math.max(1, nextIndex));
                         actualiserBoutonAjout();
                     }
                 });
@@ -631,6 +743,8 @@ else
                         }
                     }
                     while (tableBody.rows.length > 2) tableBody.rows[tableBody.rows.length - 1].remove();
+                    nextIndex = indexMax() + 1;
+                    lineCount.value = String(Math.max(1, nextIndex));
                     actualiserBoutonAjout();
                 }).catch(function () {
                     if (sequence === sequenceConjoint) afficherAlerte('Impossible de charger le conjoint actuel.');
@@ -666,7 +780,8 @@ else
                             retirerEtats(row);
                         }
                     });
-                    lineCount.value = String(tableBody.rows.length);
+                    nextIndex = indexMax() + 1;
+                    lineCount.value = String(Math.max(1, nextIndex));
                     Array.from(tableBody.rows).forEach(function (row) { actualiserLigne(row); });
                     actualiserBoutonAjout();
                 }).catch(function () {
@@ -700,9 +815,9 @@ else
                 reference.addEventListener('change', function () {
                     afficherAlerte('');
                     synchroniserDemandeur();
-                    if (operation === 'DEMENAGEMENT') chargerFamille();
-                    else if (operation === 'DIVORCE') chargerConjoint();
-                    else if (operation === 'MARIAGE') {
+                    if (mode === 'foyer') chargerFamille();
+                    else if (mode === 'conjoint') chargerConjoint();
+                    else if (mode === 'mariage') {
                         verifierReferenceMariage();
                         verifierTousCandidats();
                     }
@@ -717,26 +832,30 @@ else
                 }
             });
 
-            if (formulaire) formulaire.addEventListener('submit', function (event) {
-                if (operation === 'MARIAGE' && tableBody.querySelector('tr.ligne-invalide')) {
-                    event.preventDefault();
-                    afficherAlerte('Corrigez les personnes en rouge : mariage existant, lien parent/enfant ou même personne.');
-                    alerte?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }
-            });
+            var selectType = document.getElementById('idtypeacte');
+            if (selectType) {
+                selectType.addEventListener('change', function () {
+                    if (!selectType.value) return;
+                    var params = new URLSearchParams({ type: selectType.value });
+                    if (modification) {
+                        params.set('acte', 'update');
+                        params.set('id', idActe);
+                    }
+                    if (idPersonneInitiale) params.set('idpersonne', idPersonneInitiale);
+                    window.location.search = params.toString();
+                });
+            }
 
             if (window.initialiserAutocompleteAPJ) window.initialiserAutocompleteAPJ();
             actualiserBoutonAjout();
             if (reference && reference.value) {
-                if (operation === 'DEMENAGEMENT') chargerFamille();
-                else if (operation === 'DIVORCE') chargerConjoint();
-                else if (operation === 'MARIAGE') {
+                if (mode === 'foyer') chargerFamille();
+                else if (mode === 'conjoint') chargerConjoint();
+                else if (mode === 'mariage') {
                     verifierReferenceMariage();
                     verifierTousCandidats();
                 }
             }
         })();
     </script>
-}
-@section Scripts {
 }
