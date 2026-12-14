@@ -73,30 +73,6 @@
     white-space: nowrap;
 }
 .personne-relation-alerte[hidden] { display: none; }
-.personne-indicateur {
-    display: inline-flex;
-    align-items: center;
-    margin-left: .5rem;
-    color: var(--texte-doux);
-    font-size: .78rem;
-    font-weight: 600;
-    white-space: nowrap;
-}
-.personne-indicateur[hidden] { display: none; }
-.table tbody tr.ligne-invalide > td { background: #fdf0ef; }
-.table tbody tr.ligne-invalide input:not([type="checkbox"]) { border-color: var(--rouge); background: #fff9f8; }
-.table tbody tr.ligne-invalide .personne-indicateur { color: var(--rouge); }
-.table tbody tr.ligne-conjoint-actuel > td { background: #eef5fa; }
-.table tbody tr.ligne-conjoint-actuel .personne-indicateur { color: #1f5f8b; }
-.table tbody tr.ligne-foyer .personne-indicateur { color: #176b3a; }
-.notice-info { color: #14503f; border-color: #b9dccd; background: var(--vert-clair); }
-.formulaire-certification {
-    display: inline-flex;
-    align-items: center;
-    gap: .45rem;
-    margin-left: .5rem;
-    vertical-align: middle;
-}
 
 * { box-sizing: border-box; }
 
@@ -775,39 +751,6 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--vert); }
     color: var(--encre-douce);
 }
 .carte-carte { position: relative; }
-
-/* Saisie avec carte */
-.carte-saisie { margin-top: .75rem; }
-.carte-saisie .carte-carte { height: 400px; }
-.carte-carte--dessin,
-.carte-carte--dessin .leaflet-container { cursor: crosshair; }
-.carte-carte--clic,
-.carte-carte--clic .leaflet-container { cursor: pointer; }
-.carte-outils {
-    display: flex;
-    align-items: center;
-    gap: .55rem;
-    flex-wrap: wrap;
-    margin-top: .75rem;
-}
-.carte-outils .muted { margin: 0; font-size: .8rem; }
-.carte__geojson { margin-top: .75rem; }
-.carte__geojson summary {
-    cursor: pointer;
-    font-size: .82rem;
-    font-weight: 650;
-    color: var(--encre-douce);
-}
-.carte__geojson .champ { margin-top: .45rem; }
-.carte__geojson textarea {
-    width: 100%;
-    min-height: 90px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: .78rem;
-}
-@media (max-width: 640px) {
-    .carte-saisie .carte-carte { height: 300px; }
-}
 
 /* ==========================================================================
    Connexion

@@ -57,8 +57,6 @@
                     ClassMAPTable value = new Page(entity, request).getObjectAvecValeur();
                     userEJB.createObject(value, connection);
                     id = value.getTuppleID();
-                    if (value is Personne personne)
-                        CreerResidenceInitiale(connection, personne, request, userEJB);
                     break;
                 }
                 case "update":
@@ -92,18 +90,6 @@
                     id = state.getTuppleID();
                     break;
                 }
-                case "certifier":
-                case "legaliser":
-                {
-                    string idType = request.GetValueOrDefault("idtypeacte");
-                    string idCible = request.GetValueOrDefault("idactecible");
-                    string designation = request.GetValueOrDefault("designation");
-                    bool attestation = string.Equals(request.GetValueOrDefault("attestation"), "1", StringComparison.Ordinal);
-                    Acte nouvelActe = Acte.CreerCertificationOuLegalisation(connection,
-                        userEJB.getUser().getTuppleID(), idType, idCible, designation, attestation);
-                    id = nouvelActe.id;
-                    break;
-                }
                 default:
                     throw new InvalidOperationException("Action apresTarif non prise en charge : " + action);
             }
@@ -132,39 +118,6 @@
     }
 
     ViewData["Title"] = "Traitement APJ";
-}
-
-@functions {
-    // Résidence initiale facultative saisie avec la création d'une personne :
-    // INSERT RESIDENCE (logement choisi, date de début choisie ou du jour,
-    // ID_ACTE_DEBUT vide). Aucun acte de résidence n'est créé.
-    private static void CreerResidenceInitiale(DbConnection connection, Personne personne,
-        Dictionary<string, string> request, UserEJBBean userEJB)
-    {
-        if (personne == null || request == null) return;
-        string idLogement = request.GetValueOrDefault("idlogement");
-        if (string.IsNullOrWhiteSpace(idLogement)) return;
-
-        DateTime? dateDebut = null;
-        string dateValue = request.GetValueOrDefault("datedebut");
-        if (!string.IsNullOrWhiteSpace(dateValue))
-        {
-            if (!DateTime.TryParse(dateValue, System.Globalization.CultureInfo.GetCultureInfo("fr-FR"),
-                    System.Globalization.DateTimeStyles.None, out DateTime parsed))
-                throw new InvalidOperationException("La date de début de résidence est invalide.");
-            dateDebut = parsed;
-        }
-
-        commune.Residence residence = new()
-        {
-            idpersonne = personne.id,
-            idlogement = idLogement,
-            datedebut = dateDebut ?? DateTime.Today,
-            datefin = null,
-            idactedebut = null
-        };
-        residence.createObject(userEJB?.getUser()?.getTuppleID(), connection);
-    }
 }
 <section class="page-heading"><div><p class="eyebrow">APJ · Traitement</p><h1>Enregistrement non effectué</h1></div></section>
 <div class="notice notice-error" role="alert">@(error ?? "Cette page attend une action POST provenant d'un formulaire APJ.")</div>

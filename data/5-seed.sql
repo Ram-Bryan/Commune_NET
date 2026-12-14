@@ -293,6 +293,9 @@ VALUES ('MNDNCOMM0601', 'Carte', 'map', '/module.jsp?but=/Pages/Carte.cshtml', 1
 INSERT INTO MENUDYNAMIQUE (ID, LIBELLE, ICONE, HREF, RANG, NIVEAU, ID_PERE)
 VALUES ('MNDNCOMM07', 'Types d''acte', 'list', '/module.jsp?but=/Pages/TypeActes/Index.cshtml', 7, 2, 'MNDNCOMM');
 
+INSERT INTO MENUDYNAMIQUE (ID, LIBELLE, ICONE, HREF, RANG, NIVEAU, ID_PERE)
+VALUES ('MNDNCOMM08', 'Saisie Residence', 'list', '/module.jsp?but=/Pages/Residence/Saisie.cshtml', 7, 2, 'MNDNCOMM');
+
 INSERT INTO USERMENU (ID, REFUSER, IDMENU, IDROLE, CODESERVICE, CODEDIR, INTERDIT)
 SELECT 'UMECOMM_' || ID, '*', ID, NULL, NULL, NULL, 0
 FROM MENUDYNAMIQUE

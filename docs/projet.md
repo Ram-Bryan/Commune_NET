@@ -88,9 +88,10 @@ MARIAGE : deux PERSONNE         ACTE.ID_COMMUNE → COMMUNE (commune qui délivr
 **PERSONNE** : seule source de la date de naissance, du lieu, du sexe, des parents (`ID_PERE`, `ID_MERE`, nullables)
 et de `DATE_DECES`. Il n'y a **pas de logement dans cette table** : il se déduit de `RESIDENCE`.
 
-**RESIDENCE** : historique des logements. **Pas de `DATE_FIN`** : la résidence actuelle est la ligne de
-`DATE_DEBUT` la plus récente, et la fin de l'une est le début de la suivante. `ID_ACTE_DEBUT` (nullable) est l'acte
-qui a ouvert cette résidence. `UNIQUE (ID_PERSONNE, DATE_DEBUT)`.
+**RESIDENCE** : historique des logements avec `DATE_FIN` nullable. La résidence actuelle est celle dont
+`DATE_FIN IS NULL`. Lorsqu'une nouvelle résidence est créée, l'ancienne est fermée à la `DATE_DEBUT` de la
+nouvelle et la nouvelle reste ouverte (`DATE_FIN = NULL`). `ID_ACTE_DEBUT` (nullable) est l'acte qui a ouvert cette
+résidence. `UNIQUE (ID_PERSONNE, DATE_DEBUT)`.
 
 **MARIAGE** : en cours tant que `ID_ACTE_FIN` est vide ; ce champ référence l'acte de divorce ou de décès qui l'a
 terminé. `ID_ACTE_DEBUT` référence l'acte de mariage. Un seul mariage ouvert par personne.
@@ -235,8 +236,8 @@ convention des autres vues `_LIB` du framework. Pour un défunt, `PERSONNE_LIB` 
   mariage ouvert ou de filiation (`ID_PERE` / `ID_MERE`) ; une personne isolée de la famille est refusée.
 - **Préconditions** : toutes vivantes ; le logement de destination existe et diffère de leur logement actuel ; la
   date de début est **strictement postérieure** à la dernière `DATE_DEBUT` de chacune.
-- **Effets** : pour chaque personne, INSERT `RESIDENCE` (destination, `DATE_DEBUT` = `DATE_EVENEMENT` ou
-  `DATE_ACTE`, `ID_ACTE_DEBUT` = l'acte). Rien n'est fermé : l'historique reste dans `RESIDENCE`.
+- **Effets** : pour chaque personne, fermer la résidence ouverte à la date d'effet puis INSERT `RESIDENCE`
+  (destination, `DATE_DEBUT` = `DATE_EVENEMENT` ou `DATE_ACTE`, `DATE_FIN` vide, `ID_ACTE_DEBUT` = l'acte).
 - **Type de déménagement** : **déduit, jamais stocké**, en comparant le logement précédent et la destination :
   interne au fokontany / entre fokontany / entre communes / arrivée (aucune résidence précédente). Pour une
   arrivée, la provenance n'existe nulle part et n'est pas demandée.

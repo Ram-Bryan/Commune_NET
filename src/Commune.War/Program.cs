@@ -103,13 +103,7 @@ app.MapGet("/geo/communes", () =>
 app.MapGet("/geo/fokontany", (HttpRequest request) =>
 {
     using var connection = new UtilDB().GetConn();
-    string idFokontany = request.Query["id"].ToString();
-    if (string.IsNullOrWhiteSpace(idFokontany))
-        idFokontany = request.Query["idFokontany"].ToString();
-    return Results.Content(
-        GeoJson.Fokontany(connection, request.Query["idCommune"], idFokontany),
-        "application/geo+json",
-        System.Text.Encoding.UTF8);
+    return Results.Content(GeoJson.Fokontany(connection, request.Query["idCommune"]), "application/geo+json", System.Text.Encoding.UTF8);
 }).RequireAuthorization();
 
 app.MapGet("/geo/logements", (HttpRequest request) =>
@@ -125,33 +119,14 @@ app.MapGet("/personnes/famille-liee", (HttpRequest request) =>
     using var connection = new UtilDB().GetConn();
     PersonneLib personne = Personne.GetLib(connection, idPersonne);
     if (personne == null) return Results.NotFound();
-    var membres = string.IsNullOrWhiteSpace(personne.idlogement)
-        ? new List<object>()
+    List<string> ids = string.IsNullOrWhiteSpace(personne.idlogement)
+        ? new List<string>()
         : Personne.Famille(connection, idPersonne)
             .Where(membre => !membre.datedeces.HasValue && membre.idlogement == personne.idlogement)
-            .GroupBy(membre => membre.idmembre, StringComparer.OrdinalIgnoreCase)
-            .Select(groupe => groupe.First())
-            .Select(membre => new
-            {
-                id = membre.idmembre,
-                nomcomplet = membre.membrelib,
-                lien = membre.lien
-            })
-            .Cast<object>()
+            .Select(membre => membre.idmembre)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-    return Results.Json(membres);
-}).RequireAuthorization();
-
-app.MapGet("/personnes/conjoint", (HttpRequest request) =>
-{
-    string idPersonne = request.Query["idPersonne"].ToString();
-    if (string.IsNullOrWhiteSpace(idPersonne)) return Results.BadRequest();
-    using var connection = new UtilDB().GetConn();
-    FamilleLib conjoint = Personne.Famille(connection, idPersonne)
-        .FirstOrDefault(membre => string.Equals(membre.lien, "CONJOINT", StringComparison.OrdinalIgnoreCase)
-            && !membre.datedeces.HasValue);
-    if (conjoint == null) return Results.Json(null);
-    return Results.Json(new { id = conjoint.idmembre, nomcomplet = conjoint.membrelib });
+    return Results.Json(ids);
 }).RequireAuthorization();
 
 app.MapGet("/personnes/relations-mariage", (HttpRequest request) =>
@@ -165,7 +140,6 @@ app.MapGet("/personnes/relations-mariage", (HttpRequest request) =>
     using var connection = new UtilDB().GetConn();
     return Results.Json(new
     {
-        referenceMarie = Personne.AUnMariageOuvert(connection, reference),
         dejaMarie = Personne.AUnMariageOuvert(connection, candidate),
         parentEnfant = Personne.SontParentEtEnfant(connection, reference, candidate)
     });

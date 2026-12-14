@@ -9,33 +9,17 @@
 
     Residence o = new Residence();
     PageInsert pi = new PageInsert(o, request);
-    pi.setTitre("Saisie d'une reidence");
+    pi.setTitre("Enregistrer une résidence");
     pi.getFormu().changerEnChamp(new[] { new Liste("idpersonne", new Personne(), "nom", "id") });
     pi.getFormu().changerEnChamp(new[] { new Liste("idlogement", new Logement(), "nom", "id") });
-
-@* 
-    foreach (string parent in new[] { "idpere", "idmere" })
-    {
-        pi.getFormu().getChamp(parent)?.setPageAppelComplete("commune.PersonneLib", "id", "personne_lib");
-        pi.getFormu().getChamp(parent)?.setAutre("data-ac-colfiltre='nomcomplet' data-ac-affiche='nomcomplet'");
-    } *@
-    
-    pi.getFormu().getChamp("datedebut")?.setLibelle("Date Debut");
-    pi.getFormu().getChamp("datefin")?.setLibelle("Date Fin");
-
-
-    @* bool modification = string.Equals(request.GetValueOrDefault("acte"), "update", StringComparison.OrdinalIgnoreCase);
-    if (!modification)
-    {
-        // Résidence initiale facultative (« reprise de données ») : la personne est
-        // enregistrée avec un logement, sans acte de résidence.
-        List<ApjCore.Affichage.Champ> champs = new(pi.getFormu().getListeChamp());
-        ApjCore.Affichage.Champ logement = new("idlogement", "Logement (résidence, facultatif)");
-        logement.setPageAppelComplete("commune.LogementLib", "id", "logement_lib");
-        logement.setAutre("data-ac-colfiltre='nom' data-ac-affiche='nom'");
-        champs.Add(logement);
-        pi.getFormu().setListeChamp(champs.ToArray());
-    } *@
+    pi.getFormu().getChamp("idpersonne")?.setLibelle("Personne");
+    pi.getFormu().getChamp("idlogement")?.setLibelle("Nouveau logement");
+    pi.getFormu().getChamp("datedebut")?.setLibelle("Date de début");
+    pi.getFormu().getChamp("datedebut")?.setObligatoire(true);
+    pi.getFormu().getChamp("datefin")?.setVisible(false);
+    pi.getFormu().getChamp("datefin")?.setDefaut(string.Empty);
+    pi.getFormu().getChamp("idactedebut")?.setVisible(false);
+    pi.getFormu().getChamp("idactedebut")?.setDefaut(string.Empty);
 
     pi.preparerDataFormu();
     pi.getFormu().makeHtmlInsertTabIndex();

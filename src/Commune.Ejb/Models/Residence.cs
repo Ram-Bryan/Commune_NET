@@ -3,7 +3,7 @@ using ApjCore.Bean;
 
 namespace commune;
 
-/// <summary>RESIDENCE : historique des logements, sans date de fin (§3).</summary>
+/// <summary>RESIDENCE : historique des logements, une seule résidence ouverte par personne.</summary>
 public sealed class Residence : ClassMAPTable
 {
     public string id { get; set; }
@@ -24,6 +24,17 @@ public sealed class Residence : ClassMAPTable
         id = makePK(connection);
     }
 
+    public override void controler(DbConnection connection)
+    {
+        if (string.IsNullOrWhiteSpace(idpersonne) || Personne.Get(connection, idpersonne) == null)
+            throw new InvalidOperationException("La personne de cette résidence est obligatoire et doit exister.");
+        if (string.IsNullOrWhiteSpace(idlogement)
+            || Convert.ToInt32(Data.Db.Scalar(connection, "SELECT COUNT(*) FROM logement WHERE id = ?", idlogement) ?? 0) == 0)
+            throw new InvalidOperationException("Le logement de cette résidence est obligatoire et doit exister.");
+        if (!datedebut.HasValue)
+            throw new InvalidOperationException("La date de début de résidence est obligatoire.");
+    }
+
     public string getId() => id;
     public void setId(string value) => id = value;
     public string getIdpersonne() => idpersonne;
@@ -39,17 +50,29 @@ public sealed class Residence : ClassMAPTable
 
     public override ClassMAPTable createObject(string u, DbConnection c)
     {
-        Residence r = Residence.Get(c, id);
-        // Personne p = Personne.Get(c, r.getIdpersonne());
-        // Logement l = Logement.Get(c, r.getIdlogement);
-        using DbCommand command = UtilDB.CreateCommand(c);
-        command.CommandText = "UPDATE RESIDENCE SET datefin = :date WHERE id = :id";
-        command.Parameters.Add(new OracleParameter("date", OracleDbType.Date) { Value = r.getDatefin()});
-        command.Parameters.Add(new OracleParameter("id", OracleDbType.Varchar2) { Value = r.getId()});
-        if (command.ExecuteNonQuery() == 0)
-            throw new InvalidOperationException("Nope : " + r.getId());
+        controler(c);
 
-        ClassMAPTable result = base.createObject(u, c);
-        return result;
+        Personne personne = Data.Db.QueryFirst<Personne>(c,
+            "SELECT id, nom, prenom, idsexe, datenaissance, lieunaissance, idpere, idmere, datedeces " +
+            "FROM personne WHERE id = ? FOR UPDATE", idpersonne);
+        if (personne == null)
+            throw new InvalidOperationException("La personne de cette résidence est introuvable.");
+
+        Residence precedente = Data.Db.QueryFirst<Residence>(c,
+            "SELECT id, idpersonne, idlogement, datedebut, datefin, idactedebut FROM residence " +
+            "WHERE idpersonne = ? AND datefin IS NULL ORDER BY datedebut DESC, id DESC FOR UPDATE", idpersonne);
+        if (precedente != null)
+        {
+            if (!precedente.datedebut.HasValue || datedebut.Value <= precedente.datedebut.Value)
+                throw new InvalidOperationException("La nouvelle résidence doit commencer après la résidence actuelle.");
+
+            int fermees = Data.Db.Execute(c,
+                "UPDATE residence SET datefin = ? WHERE id = ? AND datefin IS NULL", datedebut.Value, precedente.id);
+            if (fermees != 1)
+                throw new InvalidOperationException("La résidence actuelle a changé pendant l'enregistrement. Réessayez.");
+        }
+
+        datefin = null;
+        return base.createObject(u, c);
     }
 }

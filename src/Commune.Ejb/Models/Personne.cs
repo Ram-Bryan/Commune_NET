@@ -214,14 +214,14 @@ public sealed class Personne : ClassMAPTable
 
     private static void Validate(Personne personne)
     {
-        // if (string.IsNullOrWhiteSpace(personne.nom))
-        //     throw new InvalidOperationException("Le nom est obligatoire.");
-        // if (string.IsNullOrWhiteSpace(personne.idsexe))
-        //     throw new InvalidOperationException("Le sexe est obligatoire.");
-        // if (!personne.datenaissance.HasValue)
-        //     throw new InvalidOperationException("La date de naissance est obligatoire.");
-        // if (personne.datedeces.HasValue && personne.datedeces < personne.datenaissance)
-        //     throw new InvalidOperationException("La date de décès ne peut pas précéder la naissance.");
+        if (string.IsNullOrWhiteSpace(personne.nom))
+            throw new InvalidOperationException("Le nom est obligatoire.");
+        if (string.IsNullOrWhiteSpace(personne.idsexe))
+            throw new InvalidOperationException("Le sexe est obligatoire.");
+        if (!personne.datenaissance.HasValue)
+            throw new InvalidOperationException("La date de naissance est obligatoire.");
+        if (personne.datedeces.HasValue && personne.datedeces < personne.datenaissance)
+            throw new InvalidOperationException("La date de décès ne peut pas précéder la naissance.");
     }
 
     private static int Count(DbConnection connection, string sql, params object[] args)
