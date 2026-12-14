@@ -92,6 +92,18 @@
                     id = state.getTuppleID();
                     break;
                 }
+                case "certifier":
+                case "legaliser":
+                {
+                    string idType = request.GetValueOrDefault("idtypeacte");
+                    string idCible = request.GetValueOrDefault("idactecible");
+                    string designation = request.GetValueOrDefault("designation");
+                    bool attestation = string.Equals(request.GetValueOrDefault("attestation"), "1", StringComparison.Ordinal);
+                    Acte nouvelActe = Acte.CreerCertificationOuLegalisation(connection,
+                        userEJB.getUser().getTuppleID(), idType, idCible, designation, attestation);
+                    id = nouvelActe.id;
+                    break;
+                }
                 default:
                     throw new InvalidOperationException("Action apresTarif non prise en charge : " + action);
             }

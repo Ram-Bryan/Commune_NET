@@ -73,6 +73,30 @@
     white-space: nowrap;
 }
 .personne-relation-alerte[hidden] { display: none; }
+.personne-indicateur {
+    display: inline-flex;
+    align-items: center;
+    margin-left: .5rem;
+    color: var(--texte-doux);
+    font-size: .78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.personne-indicateur[hidden] { display: none; }
+.table tbody tr.ligne-invalide > td { background: #fdf0ef; }
+.table tbody tr.ligne-invalide input:not([type="checkbox"]) { border-color: var(--rouge); background: #fff9f8; }
+.table tbody tr.ligne-invalide .personne-indicateur { color: var(--rouge); }
+.table tbody tr.ligne-conjoint-actuel > td { background: #eef5fa; }
+.table tbody tr.ligne-conjoint-actuel .personne-indicateur { color: #1f5f8b; }
+.table tbody tr.ligne-foyer .personne-indicateur { color: #176b3a; }
+.notice-info { color: #14503f; border-color: #b9dccd; background: var(--vert-clair); }
+.formulaire-certification {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    margin-left: .5rem;
+    vertical-align: middle;
+}
 
 * { box-sizing: border-box; }
 

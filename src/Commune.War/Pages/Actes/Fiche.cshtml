@@ -70,7 +70,18 @@
             {
                 @foreach (TypeActe typeCible in typesCibles)
                 {
-                    <a class="btn btn-primary" href="/actes/saisie?type=@Uri.EscapeDataString(typeCible.id)&amp;idactecible=@Uri.EscapeDataString(id)">@typeCible.nom</a>
+                    <form method="post" action="/apresTarif.cshtml" class="formulaire-certification">
+                        <input type="hidden" name="acte" value="certifier" />
+                        <input type="hidden" name="classe" value="commune.Acte" />
+                        <input type="hidden" name="idtypeacte" value="@typeCible.id" />
+                        <input type="hidden" name="idactecible" value="@id" />
+                        <input type="hidden" name="bute" value="/actes/fiche?id={id}" />
+                        @if (typeCible.attestationobligatoire == 1)
+                        {
+                            <label class="case"><input type="checkbox" name="attestation" value="1" required /> Attestation vérifiée</label>
+                        }
+                        <button class="btn btn-primary" type="submit">@typeCible.nom</button>
+                    </form>
                 }
             }
         }
