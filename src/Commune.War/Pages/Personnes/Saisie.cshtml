@@ -25,6 +25,19 @@
     pi.getFormu().getChamp("idmere")?.setLibelle("Mère");
     pi.getFormu().getChamp("datedeces")?.setLibelle("Date de décès");
 
+    bool modification = string.Equals(request.GetValueOrDefault("acte"), "update", StringComparison.OrdinalIgnoreCase);
+    if (!modification)
+    {
+        // Résidence initiale facultative (« reprise de données ») : la personne est
+        // enregistrée avec un logement, sans acte de résidence.
+        List<ApjCore.Affichage.Champ> champs = new(pi.getFormu().getListeChamp());
+        ApjCore.Affichage.Champ logement = new("idlogement", "Logement (résidence, facultatif)");
+        logement.setPageAppelComplete("commune.LogementLib", "id", "logement_lib");
+        logement.setAutre("data-ac-colfiltre='nom' data-ac-affiche='nom'");
+        champs.Add(logement);
+        pi.getFormu().setListeChamp(champs.ToArray());
+    }
+
     pi.preparerDataFormu();
     pi.getFormu().makeHtmlInsertTabIndex();
 }
