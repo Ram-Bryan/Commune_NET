@@ -135,8 +135,10 @@ CREATE TABLE RESIDENCE (
   idpersonne   VARCHAR2(50) NOT NULL REFERENCES PERSONNE(id),
   idlogement   VARCHAR2(50) NOT NULL REFERENCES LOGEMENT(id),
   datedebut    DATE         NOT NULL,
+  datefin      DATE,
   idactedebut  VARCHAR2(50) REFERENCES ACTE(id),
-  CONSTRAINT RESID_PERS_DATE_UK UNIQUE (idpersonne, datedebut)
+  CONSTRAINT RESID_PERS_DATE_UK UNIQUE (idpersonne, datedebut),
+  CONSTRAINT RESID_PERIODE_CK CHECK (datefin IS NULL OR datefin >= datedebut)
 );
 
 CREATE TABLE MARIAGE (
@@ -173,10 +175,12 @@ CREATE INDEX MARIAGE_C2_IDX      ON MARIAGE (idconjoint2);
 -- 7. VUES
 -- ============================================================================
 CREATE OR REPLACE VIEW RESIDENCE_ACTUELLE AS
-SELECT r.* FROM RESIDENCE r
-JOIN PERSONNE p ON p.id = r.idpersonne AND p.datedeces IS NULL
-WHERE NOT EXISTS (SELECT 1 FROM RESIDENCE r2 WHERE r2.idpersonne = r.idpersonne
-  AND (r2.datedebut > r.datedebut OR (r2.datedebut = r.datedebut AND r2.id > r.id)));
+SELECT r.id, r.idpersonne, r.idlogement, r.datedebut, r.datefin, r.idactedebut,
+       p.nom, p.prenom, p.nom || ' ' || p.prenom AS personne
+FROM RESIDENCE r
+JOIN PERSONNE p ON p.id = r.idpersonne
+WHERE p.datedeces IS NULL
+  AND r.datefin IS NULL;
 
 CREATE OR REPLACE VIEW PERSONNE_LIB AS
 SELECT p.id, p.nom, p.prenom, p.nom || ' ' || p.prenom AS nomcomplet, p.idsexe, s.libelle AS sexelib,
@@ -209,12 +213,14 @@ JOIN FOKONTANY f ON f.id = l.idfokontany
 JOIN COMMUNE c ON c.id = f.idcommune;
 
 CREATE OR REPLACE VIEW RESIDENCE_LIB AS
-SELECT r.id, r.idpersonne, r.idlogement, l.nom AS logementlib,
+SELECT r.id, r.idpersonne, p.nom, p.prenom,
+       p.nom || ' ' || p.prenom AS personne,
+       r.idlogement, l.nom AS logementlib,
        l.idfokontany, f.nom AS fokontanylib, f.idcommune, c.nom AS communelib,
-       l.longitude, l.latitude, r.datedebut,
-       LEAD(r.datedebut) OVER (PARTITION BY r.idpersonne ORDER BY r.datedebut, r.id) AS datefin,
+       l.longitude, l.latitude, r.datedebut, r.datefin,
        r.idactedebut, t.nom AS typeactelib
 FROM residence r
+JOIN personne p ON p.id = r.idpersonne
 JOIN logement l ON l.id = r.idlogement
 JOIN fokontany f ON f.id = l.idfokontany
 JOIN commune c ON c.id = f.idcommune

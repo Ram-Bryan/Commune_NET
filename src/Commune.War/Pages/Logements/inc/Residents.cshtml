@@ -1,0 +1,45 @@
+@model string
+@using System.Data.Common
+@using commune
+@using ApjCore.Utilitaire
+@{
+    List<ResidenceActuelle> residents = new();
+    string erreur = null;
+    try
+    {
+        using DbConnection connection = new UtilDB().GetConn();
+        residents = ResidenceActuelle.ListePourLogement(connection, Model);
+    }
+    catch (Exception exception)
+    {
+        erreur = exception.Message;
+    }
+}
+<article class="carte">
+    <header class="carte__entete"><h2>Résidents actuels</h2></header>
+    @if (!string.IsNullOrWhiteSpace(erreur))
+    {
+        <p class="alert alert-danger">@erreur</p>
+    }
+    else if (residents.Count == 0)
+    {
+        <p class="vide">Ce logement est vacant.</p>
+    }
+    else
+    {
+        <div class="tableau-defilant">
+            <table class="tableau">
+                <thead><tr><th>Personne</th><th>Depuis</th></tr></thead>
+                <tbody>
+                @foreach (ResidenceActuelle resident in residents)
+                {
+                    <tr>
+                        <td><a href="/personnes/fiche?id=@resident.idpersonne">@resident.personne</a></td>
+                        <td>@resident.datedebut?.ToString("dd/MM/yyyy")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</article>

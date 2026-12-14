@@ -38,6 +38,9 @@
         }
     </article>
 </section>
+<section class="grille-deux">
+    @await Html.PartialAsync("~/Pages/Logements/inc/Residents.cshtml", id)
+</section>
 @if (logement?.longitude != null && logement?.latitude != null)
 {
     @section Styles { <link rel="stylesheet" href="~/js/lib/leaflet/leaflet.css" /> }

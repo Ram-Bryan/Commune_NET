@@ -6,6 +6,9 @@ public sealed class ResidenceLib : ClassMAPTable
 {
     public string id { get; set; }
     public string idpersonne { get; set; }
+    public string nom { get; set; }
+    public string prenom { get; set; }
+    public string personne { get; set; }
     public string idlogement { get; set; }
     public string logementlib { get; set; }
     public string idfokontany { get; set; }
