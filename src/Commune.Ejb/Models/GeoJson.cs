@@ -84,9 +84,9 @@ public static class GeoJson
         return FeatureCollection(connection, "commune", null);
     }
 
-    public static string Fokontany(DbConnection connection, string idCommune)
+    public static string Fokontany(DbConnection connection, string idCommune, string idFokontany = null)
     {
-        return FeatureCollection(connection, "fokontany", idCommune);
+        return FeatureCollection(connection, "fokontany", idCommune, idFokontany);
     }
 
     public static string Logements(DbConnection connection, string idFokontany)
@@ -116,7 +116,7 @@ public static class GeoJson
         return Serialize(features);
     }
 
-    private static string FeatureCollection(DbConnection connection, string table, string parentId)
+    private static string FeatureCollection(DbConnection connection, string table, string parentId, string ownId = null)
     {
         string sql;
         object[] parameters;
@@ -125,15 +125,23 @@ public static class GeoJson
             sql = "SELECT id, nom FROM commune";
             parameters = Array.Empty<object>();
         }
-        else if (string.IsNullOrWhiteSpace(parentId))
-        {
-            sql = "SELECT id, nom FROM fokontany";
-            parameters = Array.Empty<object>();
-        }
         else
         {
-            sql = "SELECT id, nom FROM fokontany WHERE idcommune = ?";
-            parameters = new object[] { parentId };
+            sql = "SELECT id, nom FROM fokontany";
+            List<string> conditions = new();
+            List<object> filters = new();
+            if (!string.IsNullOrWhiteSpace(parentId))
+            {
+                conditions.Add("idcommune = ?");
+                filters.Add(parentId);
+            }
+            if (!string.IsNullOrWhiteSpace(ownId))
+            {
+                conditions.Add("id = ?");
+                filters.Add(ownId);
+            }
+            if (conditions.Count > 0) sql += " WHERE " + string.Join(" AND ", conditions);
+            parameters = filters.ToArray();
         }
 
         List<JsonObject> features = new();

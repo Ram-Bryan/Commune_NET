@@ -15,14 +15,47 @@
     pi.getFormu().getChamp("nom")?.setLibelle("Nom");
     pi.getFormu().getChamp("idfokontany")?.setLibelle("Fokontany");
     pi.getFormu().getChamp("longitude")?.setLibelle("Longitude");
+    pi.getFormu().getChamp("longitude")?.setObligatoire(false);
+    pi.getFormu().getChamp("longitude")?.setAutre("step='any'");
     pi.getFormu().getChamp("latitude")?.setLibelle("Latitude");
+    pi.getFormu().getChamp("latitude")?.setObligatoire(false);
+    pi.getFormu().getChamp("latitude")?.setAutre("step='any'");
 
     pi.preparerDataFormu();
-    pi.getFormu().makeHtmlInsertTabIndex();
 }
 <section class="page-heading"><div><h1>@pi.getTitre()</h1></div></section>
-<form class="form-shell" method="post" action="/apresTarif.cshtml">
+<form class="form-shell" id="formulaire-logement" method="post" action="/apresTarif.cshtml">
     <input type="hidden" name="acte" value="insert" /><input type="hidden" name="classe" value="commune.Logement" />
     <input type="hidden" name="bute" value="/logements" />
-    @Html.Raw(pi.getFormu().getHtmlInsert())
+    @foreach (var champ in pi.getFormu().getListeChamp())
+    {
+        @Html.Raw(champ.getHtmlInsert())
+    }
+    <section class="carte carte-saisie">
+        <header class="carte__entete">
+            <h2>Localisation du logement</h2>
+            <span class="carte__sous-titre">Choisissez le fokontany pour le mettre en avant, puis cliquez sur la carte pour placer le logement.</span>
+        </header>
+        <div class="carte-carte carte-carte--clic" id="carte-saisie-logement"></div>
+        <div class="carte-outils">
+            <span class="muted">Un clic sur la carte renseigne la longitude et la latitude.</span>
+        </div>
+    </section>
+    <div class="box-footer">
+        <button type="submit" name="Submit2" class="btn btn-primary">Ajouter</button>
+        <button type="reset" class="btn btn-secondary">Réinitialiser</button>
+    </div>
 </form>
+
+@section Styles {
+    <link rel="stylesheet" href="~/js/lib/leaflet/leaflet.css" />
+}
+@section Scripts {
+    <script src="~/js/lib/leaflet/leaflet.js"></script>
+    <script>
+        var carteLogement = window.saisieLogement('#carte-saisie-logement', '#idfokontany', '#longitude', '#latitude');
+        document.getElementById('formulaire-logement').addEventListener('reset', function () {
+            window.setTimeout(function () { if (carteLogement) carteLogement.rafraichir(); }, 0);
+        });
+    </script>
+}

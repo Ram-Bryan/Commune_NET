@@ -19,14 +19,54 @@
     }
 
     pi.preparerDataFormu();
-    pi.getFormu().makeHtmlInsertTabIndex();
 }
 <section class="page-heading"><div><h1>@pi.getTitre()</h1></div></section>
-<form class="form-shell" method="post" action="/apresTarif.cshtml">
+<form class="form-shell" id="formulaire-commune" method="post" action="/apresTarif.cshtml">
     <input type="hidden" name="acte" value="insert" /><input type="hidden" name="classe" value="commune.Commune" />
     <input type="hidden" name="bute" value="/communes" />
-    @Html.Raw(pi.getFormu().getHtmlInsert())
-    <label class="champ" for="geojson">Géométrie GeoJSON (Polygon ou MultiPolygon)
-        <textarea id="geojson" name="geojson" rows="7" spellcheck="false">@geojson</textarea>
-    </label>
+    @foreach (var champ in pi.getFormu().getListeChamp())
+    {
+        @Html.Raw(champ.getHtmlInsert())
+    }
+    <section class="carte carte-saisie">
+        <header class="carte__entete">
+            <h2>Contour de la commune</h2>
+            <span class="carte__sous-titre">Cliquez sur la carte pour placer les sommets, puis fermez la boucle.</span>
+        </header>
+        <div class="carte-carte carte-carte--dessin" id="carte-saisie-commune"></div>
+        <div class="carte-outils">
+            <button type="button" class="bouton bouton--principal" id="saisie-fermer">Fermer la boucle</button>
+            <button type="button" class="bouton bouton--discret" id="saisie-annuler">Annuler le dernier point</button>
+            <button type="button" class="bouton bouton--discret" id="saisie-effacer">Effacer</button>
+        </div>
+        <details class="carte__geojson">
+            <summary>GeoJSON (avancé)</summary>
+            <label class="champ" for="geojson">
+                <textarea id="geojson" name="geojson" rows="5" spellcheck="false">@geojson</textarea>
+            </label>
+        </details>
+    </section>
+    <div class="box-footer">
+        <button type="submit" name="Submit2" class="btn btn-primary">Ajouter</button>
+        <button type="reset" class="btn btn-secondary">Réinitialiser</button>
+    </div>
 </form>
+
+@section Styles {
+    <link rel="stylesheet" href="~/js/lib/leaflet/leaflet.css" />
+}
+@section Scripts {
+    <script src="~/js/lib/leaflet/leaflet.js"></script>
+    <script>
+        var editeurCommune = window.saisieCommune('#carte-saisie-commune', '#geojson', {
+            boutonFermer: '#saisie-fermer',
+            boutonAnnuler: '#saisie-annuler',
+            boutonEffacer: '#saisie-effacer'
+        });
+        document.getElementById('formulaire-commune').addEventListener('reset', function () {
+            window.setTimeout(function () {
+                if (editeurCommune) editeurCommune.charger(document.getElementById('geojson').value);
+            }, 0);
+        });
+    </script>
+}

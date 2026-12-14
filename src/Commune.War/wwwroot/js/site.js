@@ -117,9 +117,15 @@
 
     const styleCommune = { color: "#1f5f8b", weight: 2, fillColor: "#4f9cc9", fillOpacity: 0.16 };
     const styleCommuneSurvol = { color: "#14405e", weight: 3, fillColor: "#4f9cc9", fillOpacity: 0.32 };
+    const styleCommuneFond = { color: "#1f5f8b", weight: 1.2, fillColor: "#4f9cc9", fillOpacity: 0.06 };
     const styleFokontany = { color: "#2f7d5c", weight: 1.5, fillColor: "#67b98e", fillOpacity: 0.14 };
     const styleFokontanySurvol = { color: "#1c523b", weight: 2.5, fillColor: "#67b98e", fillOpacity: 0.34 };
     const styleCible = { color: "#b8860b", weight: 3, fillColor: "#e0b64a", fillOpacity: 0.3 };
+    const styleDessin = { color: "#b8860b", weight: 2.5, fillColor: "#e0b64a", fillOpacity: 0.22 };
+    const styleTrace = { color: "#b8860b", weight: 2, fill: false, dashArray: "6 6" };
+    const styleFermeture = { color: "#b8860b", weight: 2, fill: false, dashArray: "3 5", opacity: 0.75 };
+    const styleSommet = { radius: 5, color: "#7a5a07", weight: 2, fillColor: "#fffdf5", fillOpacity: 1, bubblingMouseEvents: false };
+    const stylePremierSommet = { radius: 7, color: "#1c523b", weight: 2, fillColor: "#67b98e", fillOpacity: 1, bubblingMouseEvents: false };
 
     function creerCarte(selecteur, centre, zoom) {
         const element = document.querySelector(selecteur);
@@ -166,6 +172,160 @@
             if (!reponse.ok) throw new Error("Chargement impossible (" + reponse.status + ")");
             return reponse.json();
         });
+    }
+
+    function extraireAnneau(geojson) {
+        if (!geojson) return null;
+        if (geojson.type === "Feature") return extraireAnneau(geojson.geometry);
+        if (geojson.type === "Polygon" && Array.isArray(geojson.coordinates) && Array.isArray(geojson.coordinates[0]))
+            return geojson.coordinates[0];
+        if (geojson.type === "MultiPolygon" && Array.isArray(geojson.coordinates) && geojson.coordinates.length
+            && Array.isArray(geojson.coordinates[0]) && Array.isArray(geojson.coordinates[0][0]))
+            return geojson.coordinates[0][0];
+        return null;
+    }
+
+    /* Éditeur de polygone : clic = sommet, premier sommet = fermeture de la boucle */
+    function creerEditeurPolygone(carte, options) {
+        options = options || {};
+        const zone = options.zone ? document.querySelector(options.zone) : null;
+        const style = options.style || styleDessin;
+        const groupe = L.featureGroup().addTo(carte);
+        const points = [];
+        let ferme = false;
+
+        function arrondir(valeur) { return Math.round(valeur * 1e6) / 1e6; }
+
+        function geometrie() {
+            if (points.length < 3) return null;
+            const anneau = points.map(function (point) {
+                return [arrondir(point.lng), arrondir(point.lat)];
+            });
+            anneau.push(anneau[0].slice());
+            return { type: "Polygon", coordinates: [anneau] };
+        }
+
+        function ecrire() {
+            if (!zone) return;
+            const geojson = geometrie();
+            zone.value = geojson ? JSON.stringify(geojson) : "";
+        }
+
+        function cadrer() {
+            if (points.length === 0) return;
+            carte.fitBounds(L.latLngBounds(points), { padding: [24, 24], maxZoom: 16 });
+        }
+
+        function redessiner(modifie) {
+            groupe.clearLayers();
+            points.forEach(function (point, index) {
+                const sommet = L.circleMarker(point, index === 0 ? stylePremierSommet : styleSommet);
+                if (index === 0) {
+                    sommet.bindTooltip("Premier point — cliquez pour fermer la boucle");
+                    sommet.on("click", function (evenement) {
+                        if (evenement.originalEvent) L.DomEvent.stopPropagation(evenement.originalEvent);
+                        fermer();
+                    });
+                }
+                sommet.addTo(groupe);
+            });
+
+            if (points.length >= 3 && ferme) {
+                L.polygon(points, style).addTo(groupe);
+            } else if (points.length >= 2) {
+                L.polyline(points, styleTrace).addTo(groupe);
+                if (points.length >= 3) {
+                    L.polyline([points[points.length - 1], points[0]], styleFermeture).addTo(groupe);
+                }
+            }
+
+            if (modifie !== false) ecrire();
+        }
+
+        function fermer() {
+            if (points.length < 3) {
+                window.alert("Placez au moins trois points sur la carte avant de fermer la boucle.");
+                return false;
+            }
+            ferme = true;
+            redessiner(true);
+            cadrer();
+            return true;
+        }
+
+        function ajouterPoint(latlng) {
+            points.push(latlng);
+            ferme = false;
+            redessiner(true);
+        }
+
+        function annuler() {
+            if (points.length === 0) return;
+            points.pop();
+            if (points.length < 3) ferme = false;
+            redessiner(true);
+        }
+
+        function effacer() {
+            points.length = 0;
+            ferme = false;
+            redessiner(true);
+        }
+
+        function charger(valeur) {
+            const geojson = lireJson(valeur);
+            const anneau = extraireAnneau(geojson);
+            if (!anneau || anneau.length < 3) {
+                points.length = 0;
+                ferme = false;
+                redessiner(false);
+                return false;
+            }
+            points.length = 0;
+            anneau.forEach(function (coordonnees) {
+                if (!Array.isArray(coordonnees) || coordonnees.length < 2) return;
+                const longitude = Number(coordonnees[0]);
+                const latitude = Number(coordonnees[1]);
+                if (!isFinite(longitude) || !isFinite(latitude)) return;
+                points.push(L.latLng(latitude, longitude));
+            });
+            if (points.length > 3 && points[0].equals(points[points.length - 1])) points.pop();
+            if (points.length < 3) {
+                points.length = 0;
+                redessiner(false);
+                return false;
+            }
+            ferme = true;
+            redessiner(false);
+            cadrer();
+            return true;
+        }
+
+        carte.on("click", function (evenement) { ajouterPoint(evenement.latlng); });
+
+        return {
+            fermer: fermer,
+            ajouterPoint: ajouterPoint,
+            annuler: annuler,
+            effacer: effacer,
+            charger: charger,
+            cadrer: cadrer,
+            premierPlan: function () { groupe.bringToFront(); },
+            aGeometrie: function () { return points.length > 0; },
+            points: points
+        };
+    }
+
+    function brancherBoutons(editeur, options) {
+        if (!editeur || !options) return;
+        const lier = function (selecteur, action) {
+            if (!selecteur) return;
+            const bouton = document.querySelector(selecteur);
+            if (bouton) bouton.addEventListener("click", action);
+        };
+        lier(options.boutonFermer, function () { editeur.fermer(); });
+        lier(options.boutonAnnuler, function () { editeur.annuler(); });
+        lier(options.boutonEffacer, function () { editeur.effacer(); });
     }
 
     /* Aperçu du GeoJSON saisi (commune / fokontany) */
@@ -218,6 +378,162 @@
         lon.addEventListener("input", rafraichir);
         lat.addEventListener("input", rafraichir);
         rafraichir();
+    };
+
+    /* Saisie d'une commune : dessin du contour sur la carte */
+    window.saisieCommune = function (selecteurCarte, selecteurGeojson, options) {
+        const carte = creerCarte(selecteurCarte);
+        if (!carte) return null;
+        const editeur = creerEditeurPolygone(carte, { zone: selecteurGeojson, style: styleDessin });
+        brancherBoutons(editeur, options);
+        const zone = document.querySelector(selecteurGeojson);
+        if (zone) editeur.charger(zone.value);
+
+        charger("/geo/communes").then(function (collection) {
+            (collection.features || []).forEach(function (feature) {
+                L.geoJSON(feature, { style: styleCommuneFond, interactive: false }).addTo(carte);
+            });
+            editeur.premierPlan();
+        }).catch(function () { /* repli silencieux */ });
+
+        return editeur;
+    };
+
+    /* Saisie d'un fokontany : dessin + commune sélectionnée mise en avant */
+    window.saisieFokontany = function (selecteurCarte, selecteurGeojson, selecteurCommune, options) {
+        const carte = creerCarte(selecteurCarte);
+        if (!carte) return null;
+        const editeur = creerEditeurPolygone(carte, { zone: selecteurGeojson, style: styleDessin });
+        brancherBoutons(editeur, options);
+        const zone = document.querySelector(selecteurGeojson);
+        const aGeometrie = zone ? editeur.charger(zone.value) : false;
+
+        const champCommune = selecteurCommune ? document.querySelector(selecteurCommune) : null;
+        const coucheCommunes = L.layerGroup().addTo(carte);
+        const couchesCommunes = new Map();
+
+        function surligner(idCommune, ajusterZoom) {
+            couchesCommunes.forEach(function (couche, id) {
+                couche.setStyle(id === idCommune ? styleCible : styleCommuneFond);
+                if (id === idCommune) couche.bringToFront();
+            });
+            if (ajusterZoom && idCommune && couchesCommunes.has(idCommune)) {
+                ajuster(carte, couchesCommunes.get(idCommune));
+            }
+            editeur.premierPlan();
+        }
+
+        charger("/geo/communes").then(function (collection) {
+            (collection.features || []).forEach(function (feature) {
+                const id = feature.properties && feature.properties.id;
+                const couche = L.geoJSON(feature, { style: styleCommuneFond, interactive: false }).addTo(coucheCommunes);
+                if (id) couchesCommunes.set(id, couche);
+            });
+            surligner(champCommune ? champCommune.value.trim() : "", !aGeometrie);
+        }).catch(function () { /* repli silencieux */ });
+
+        if (champCommune) {
+            champCommune.addEventListener("change", function () {
+                surligner(champCommune.value.trim(), true);
+            });
+        }
+
+        return editeur;
+    };
+
+    /* Saisie d'un logement : fokontany mis en avant et point cliquable */
+    window.saisieLogement = function (selecteurCarte, selecteurFokontany, selecteurLon, selecteurLat) {
+        const carte = creerCarte(selecteurCarte);
+        if (!carte) return;
+        const champFokontany = document.querySelector(selecteurFokontany);
+        const lon = document.querySelector(selecteurLon);
+        const lat = document.querySelector(selecteurLat);
+        let marqueur = null;
+        let coucheFokontany = null;
+        let requeteFokontany = 0;
+
+        function cadrer() {
+            const groupe = L.featureGroup();
+            if (coucheFokontany) groupe.addLayer(coucheFokontany);
+            if (marqueur) groupe.addLayer(marqueur);
+            if (groupe.getLayers().length > 0) ajuster(carte, groupe);
+        }
+
+        function majMarqueur(longitude, latitude, centrer) {
+            if (!isFinite(longitude) || !isFinite(latitude)) {
+                if (marqueur) {
+                    carte.removeLayer(marqueur);
+                    marqueur = null;
+                }
+                return;
+            }
+            const position = [latitude, longitude];
+            if (!marqueur) marqueur = L.marker(position).addTo(carte);
+            else marqueur.setLatLng(position);
+            if (centrer) carte.setView(position, Math.max(carte.getZoom(), 15));
+        }
+
+        function surlignerFokontany() {
+            const numero = ++requeteFokontany;
+            if (coucheFokontany) {
+                carte.removeLayer(coucheFokontany);
+                coucheFokontany = null;
+            }
+            const id = champFokontany ? champFokontany.value.trim() : "";
+            if (!id) {
+                cadrer();
+                return;
+            }
+            charger("/geo/fokontany?id=" + encodeURIComponent(id)).then(function (collection) {
+                if (numero !== requeteFokontany) return;
+                const feature = (collection.features || [])[0];
+                if (!feature) return;
+                if (coucheFokontany) carte.removeLayer(coucheFokontany);
+                coucheFokontany = L.geoJSON(feature, {
+                    style: styleCible,
+                    interactive: false
+                }).addTo(carte);
+                cadrer();
+            }).catch(function () { /* repli silencieux */ });
+        }
+
+        function placer(position) {
+            if (lon) lon.value = position.lng.toFixed(6);
+            if (lat) lat.value = position.lat.toFixed(6);
+            if (lon) lon.dispatchEvent(new Event("input", { bubbles: true }));
+            if (lat) lat.dispatchEvent(new Event("input", { bubbles: true }));
+            majMarqueur(position.lng, position.lat, true);
+        }
+
+        carte.on("click", function (evenement) { placer(evenement.latlng); });
+
+        if (lon) lon.addEventListener("input", function () {
+            majMarqueur(parseFloat(lon.value), parseFloat(lat ? lat.value : "NaN"), false);
+        });
+        if (lat) lat.addEventListener("input", function () {
+            majMarqueur(parseFloat(lon ? lon.value : "NaN"), parseFloat(lat.value), false);
+        });
+
+        if (champFokontany) champFokontany.addEventListener("change", surlignerFokontany);
+
+        function rafraichir() {
+            const longitude = lon ? parseFloat(lon.value) : NaN;
+            const latitude = lat ? parseFloat(lat.value) : NaN;
+            majMarqueur(longitude, latitude, false);
+            surlignerFokontany();
+        }
+
+        if (lon && lat) {
+            const longitude = parseFloat(lon.value);
+            const latitude = parseFloat(lat.value);
+            if (isFinite(longitude) && isFinite(latitude)) {
+                majMarqueur(longitude, latitude, false);
+                carte.setView([latitude, longitude], 16);
+            }
+        }
+        surlignerFokontany();
+
+        return { rafraichir: rafraichir };
     };
 
     /* Fiche commune : commune et fokontany */

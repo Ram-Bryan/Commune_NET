@@ -103,7 +103,13 @@ app.MapGet("/geo/communes", () =>
 app.MapGet("/geo/fokontany", (HttpRequest request) =>
 {
     using var connection = new UtilDB().GetConn();
-    return Results.Content(GeoJson.Fokontany(connection, request.Query["idCommune"]), "application/geo+json", System.Text.Encoding.UTF8);
+    string idFokontany = request.Query["id"].ToString();
+    if (string.IsNullOrWhiteSpace(idFokontany))
+        idFokontany = request.Query["idFokontany"].ToString();
+    return Results.Content(
+        GeoJson.Fokontany(connection, request.Query["idCommune"], idFokontany),
+        "application/geo+json",
+        System.Text.Encoding.UTF8);
 }).RequireAuthorization();
 
 app.MapGet("/geo/logements", (HttpRequest request) =>

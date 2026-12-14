@@ -752,6 +752,39 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--vert); }
 }
 .carte-carte { position: relative; }
 
+/* Saisie avec carte */
+.carte-saisie { margin-top: .75rem; }
+.carte-saisie .carte-carte { height: 400px; }
+.carte-carte--dessin,
+.carte-carte--dessin .leaflet-container { cursor: crosshair; }
+.carte-carte--clic,
+.carte-carte--clic .leaflet-container { cursor: pointer; }
+.carte-outils {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    flex-wrap: wrap;
+    margin-top: .75rem;
+}
+.carte-outils .muted { margin: 0; font-size: .8rem; }
+.carte__geojson { margin-top: .75rem; }
+.carte__geojson summary {
+    cursor: pointer;
+    font-size: .82rem;
+    font-weight: 650;
+    color: var(--encre-douce);
+}
+.carte__geojson .champ { margin-top: .45rem; }
+.carte__geojson textarea {
+    width: 100%;
+    min-height: 90px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .78rem;
+}
+@media (max-width: 640px) {
+    .carte-saisie .carte-carte { height: 300px; }
+}
+
 /* ==========================================================================
    Connexion
    ========================================================================== */
