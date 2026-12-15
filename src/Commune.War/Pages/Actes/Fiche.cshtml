@@ -5,39 +5,55 @@
 @using System.Data.Common
 @{
     IDictionary<string, string> request = Request.Query.ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
-    PageConsulte fiche = new PageConsulte(new Acte(), request, null);
+    // La fiche est lue sur ACTE_LIB pour afficher les libellés joints (type,
+    // commune, demandeur, état) et non les identifiants bruts.
+    PageConsulte fiche = new PageConsulte(new ActeLib(), request, null);
     fiche.setTitre("Fiche acte");
     fiche.getChamp("id")?.setLibelle("Identifiant");
-    fiche.getChamp("idtypeacte")?.setLibelle("Type d'acte");
-    fiche.getChamp("idcommune")?.setLibelle("Commune");
-    fiche.getChamp("iddemandeur")?.setLibelle("Demandeur");
+    fiche.getChamp("idtypeacte")?.setVisible(false);
+    fiche.getChamp("idcommune")?.setVisible(false);
+    fiche.getChamp("iddemandeur")?.setVisible(false);
+    fiche.getChamp("etat")?.setVisible(false);
+    fiche.getChamp("typeactelib")?.setLibelle("Type d'acte");
+    fiche.getChamp("communelib")?.setLibelle("Commune de délivrance");
+    fiche.getChamp("demandeurlib")?.setLibelle("Demandé par");
+    fiche.getChamp("etatlib")?.setLibelle("État");
     fiche.getChamp("dateacte")?.setLibelle("Date de l'acte");
     fiche.getChamp("dateevenement")?.setLibelle("Date de l'événement");
     fiche.getChamp("montant")?.setLibelle("Montant");
     fiche.getChamp("dateexpiration")?.setLibelle("Date d'expiration");
     fiche.getChamp("idactecible")?.setLibelle("Acte cible");
     fiche.getChamp("designation")?.setLibelle("Désignation");
+    fiche.setOrdre(new[] { "id", "typeactelib", "communelib", "demandeurlib", "dateacte",
+        "dateevenement", "montant", "etatlib", "dateexpiration", "idactecible", "designation" });
     string id = fiche.getBase().getTuppleID();
-    bool cree = fiche.getBase() is Acte acte && acte.etat == ApjCore.Constante.ConstanteEtat.getEtatCreer();
-    bool vise = fiche.getBase() is Acte acteVise && acteVise.etat == ApjCore.Constante.ConstanteEtat.getEtatValider();
+    Acte acte = null;
     List<ActeStatut> statuts = new();
     List<TypeActe> typesCibles = new();
     bool cibleAdmissible = false;
     using (DbConnection connection = new UtilDB().GetConn())
     {
+        acte = Acte.GetBrut(connection, id);
         statuts = ActeStatut.PourCible(connection, id);
         typesCibles = TypeActe.Liste(connection).Where(type => type.ciblepossible == 1).ToList();
-        Acte acteSource = Acte.GetBrut(connection, id);
-        TypeActe typeSource = acteSource == null ? null : TypeActe.Get(connection, acteSource.idtypeacte);
+        TypeActe typeSource = acte == null ? null : TypeActe.Get(connection, acte.idtypeacte);
         if (typeSource != null)
         {
             OperationActe operationSource = ConstanteCommune.ParseOperation(typeSource.operation);
             cibleAdmissible = operationSource is not (OperationActe.CERTIFICATION or OperationActe.LEGALISATION);
         }
     }
+    bool cree = acte != null && acte.etat == ApjCore.Constante.ConstanteEtat.getEtatCreer();
+    bool vise = acte != null && acte.etat == ApjCore.Constante.ConstanteEtat.getEtatValider();
+    string idCible = acte?.idactecible;
+    string avertissement = TempData["Avertissement"] as string;
     ViewData["Title"] = fiche.getTitre();
 }
 <div class="content-wrapper"><h1 class="box-title">@fiche.getTitre()</h1><div class="row m-0"><div class="col-md-3"></div><div class="col-md-6"><div class="box-fiche"><div class="box"><div class="box-body">
+    @if (!string.IsNullOrWhiteSpace(avertissement))
+    {
+        <div class="notice notice-attention" role="status">@avertissement</div>
+    }
     @Html.Raw(fiche.getHtml())
     @if (statuts.Count > 0)
     {
@@ -51,9 +67,9 @@
             </ul>
         </section>
     }
-    @if (!string.IsNullOrWhiteSpace((fiche.getBase() as Acte)?.idactecible))
+    @if (!string.IsNullOrWhiteSpace(idCible))
     {
-        <p>Acte cible : <a href="/actes/fiche?id=@((fiche.getBase() as Acte).idactecible)">@((fiche.getBase() as Acte).idactecible)</a></p>
+        <p>Acte cible : <a href="/actes/fiche?id=@idCible">@idCible</a></p>
     }
     @await Html.PartialAsync("~/Pages/Actes/inc/Personnes.cshtml", id)
     <br /><div class="box-footer">

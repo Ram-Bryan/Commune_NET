@@ -153,9 +153,14 @@
             champType?.setValeur(type);
             if (modification) champType?.setVisible(false);
 
-            // La commune qui délivre n'est plus saisie : elle se déduit de la
-            // résidence de la personne concernée (logement -> fokontany -> commune).
-            pi.getFormu().getChamp("idcommune")?.setVisible(false);
+            // La commune de délivrance peut être choisie. Si elle reste vide, le
+            // serveur la déduit de la résidence des personnes, du demandeur ou du
+            // logement de destination.
+            var champCommune = pi.getFormu().getChamp("idcommune");
+            champCommune?.setLibelle("Commune de délivrance (déduite si vide)");
+            champCommune?.setPageAppelComplete("commune.CommuneLib", "id", "commune_lib");
+            champCommune?.setAutre("data-ac-colfiltre='nom' data-ac-affiche='nom'");
+            if (cibleDepuisFiche) champCommune?.setAutre("readonly");
 
             var champDemandeur = pi.getFormu().getChamp("iddemandeur");
             champDemandeur?.setLibelle("Personne demandeuse *");
@@ -214,8 +219,17 @@
             champDesignation?.setLibelle("Désignation (si aucun acte cible)");
 
             TypeActe tarif = types.FirstOrDefault(item => item.id == type);
-            if (tarif != null) pi.getFormu().getChamp("montant")?.setValeur(tarif.prix.ToString(CultureInfo.InvariantCulture));
-            pi.getFormu().getChamp("montant")?.setVisible(false);
+            var champMontant = pi.getFormu().getChamp("montant");
+            if (champMontant != null)
+            {
+                // Le montant est copié du tarif à la création, puis reste figé et
+                // modifiable avant le visa (§3). En modification, on conserve la
+                // valeur enregistrée, même si le tarif a changé depuis.
+                if (!modification && tarif != null)
+                    champMontant.setValeur(tarif.prix.ToString(CultureInfo.InvariantCulture));
+                champMontant.setLibelle("Montant (0 = gratuit)");
+                champMontant.setObligatoire(true);
+            }
             pi.getFormu().getChamp("iduser")?.setVisible(false);
             pi.getFormu().getChamp("iduser")?.setDefaut("0");
             pi.getFormu().getChamp("etat")?.setVisible(false);

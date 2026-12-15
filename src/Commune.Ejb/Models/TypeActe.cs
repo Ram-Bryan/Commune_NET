@@ -63,6 +63,13 @@ public sealed class TypeActe : ClassMAPTable
         Valider(connection, false);
     }
 
+    public override int updateObject(string u, DbConnection c)
+    {
+        controlerUpdate(c);
+        setMode("modif");
+        return updateToTableWithHisto(u, c);
+    }
+
     public override void controlerDelete(DbConnection connection)
     {
         if (Convert.ToInt32(Data.Db.Scalar(connection, "SELECT COUNT(*) FROM acte WHERE idtypeacte = ?", id) ?? 0) > 0)

@@ -58,6 +58,28 @@ public sealed class Personne : ClassMAPTable
         return age;
     }
 
+    private bool dateDecesAutorisee;
+
+    /// <summary>
+    /// Autorise l'écriture de DATE_DECES pour l'effet d'un acte de décès.
+    /// Les mises à jour manuelles restent, elles, interdites (§5.1).
+    /// </summary>
+    public void AutoriserDateDeces() { dateDecesAutorisee = true; }
+
+    public override ClassMAPTable createObject(string u, DbConnection c)
+    {
+        // DATE_DECES n'est jamais saisie à la main : seul le visa d'un acte de décès la pose.
+        datedeces = null;
+        return base.createObject(u, c);
+    }
+
+    public override int updateObject(string u, DbConnection c)
+    {
+        controlerUpdate(c);
+        setMode("modif");
+        return updateToTableWithHisto(u, c);
+    }
+
     public override void controler(DbConnection connection)
     {
         Validate(this);
@@ -67,7 +89,7 @@ public sealed class Personne : ClassMAPTable
     public override void controlerUpdate(DbConnection connection)
     {
         Personne existing = Get(connection, id) ?? throw new InvalidOperationException("Personne introuvable.");
-        datedeces = existing.datedeces;
+        if (!dateDecesAutorisee) datedeces = existing.datedeces;
         Validate(this);
         ControlerParents();
     }
@@ -140,18 +162,26 @@ public sealed class Personne : ClassMAPTable
         personne.id = null;
         personne.datedeces = null;
         personne.createObject(user, connection);
-        if (!string.IsNullOrWhiteSpace(idLogement))
-        {
-            Residence residence = new()
-            {
-                idpersonne = personne.id,
-                idlogement = idLogement,
-                datedebut = dateDebut ?? DateTime.Today,
-                idactedebut = null
-            };
-            residence.createObject(user, connection);
-        }
+        AjouterResidenceInitiale(connection, personne.id, idLogement, dateDebut, user);
         return personne;
+    }
+
+    /// <summary>
+    /// Option « reprise de données » (§5.1) : ouvre la résidence initiale d'une
+    /// personne sans acte de résidence. Ne fait rien si aucun logement n'est choisi.
+    /// </summary>
+    public static void AjouterResidenceInitiale(DbConnection connection, string idPersonne, string idLogement,
+        DateTime? dateDebut, string user)
+    {
+        if (string.IsNullOrWhiteSpace(idLogement)) return;
+        Residence residence = new()
+        {
+            idpersonne = idPersonne,
+            idlogement = idLogement,
+            datedebut = dateDebut ?? DateTime.Today,
+            idactedebut = null
+        };
+        residence.createObject(user, connection);
     }
 
     public static void Update(DbConnection connection, Personne personne, string user)

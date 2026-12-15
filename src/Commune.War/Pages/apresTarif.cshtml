@@ -1,5 +1,6 @@
 @page "/apresTarif.cshtml"
 @using System.Data.Common
+@using System.Globalization
 @using ApjCore.Affichage
 @using ApjCore.Bean
 @using ApjCore.Utilitaire
@@ -57,6 +58,21 @@
                     ClassMAPTable value = new Page(entity, request).getObjectAvecValeur();
                     userEJB.createObject(value, connection);
                     id = value.getTuppleID();
+                    // Résidence initiale facultative saisie avec la personne
+                    // (« reprise de données », §5.1). Le champ n'existe pas sur
+                    // PERSONNE : il est lu directement dans la requête.
+                    if (value is Personne personne)
+                    {
+                        DateTime? dateDebut = null;
+                        string dateDebutBrut = request.GetValueOrDefault("datedebut");
+                        if (!string.IsNullOrWhiteSpace(dateDebutBrut)
+                            && DateTime.TryParseExact(dateDebutBrut, new[] { "yyyy-MM-dd", "dd/MM/yyyy" },
+                                CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime parsed))
+                            dateDebut = parsed;
+                        Personne.AjouterResidenceInitiale(connection, personne.id,
+                            request.GetValueOrDefault("idlogement"), dateDebut,
+                            userEJB.getUser().getTuppleID());
+                    }
                     break;
                 }
                 case "update":
@@ -77,8 +93,12 @@
                     entity.setValChamp(entity.getAttributIDName(), idValue);
                     if (entity is not ClassEtat state)
                         throw new InvalidOperationException("La classe n'est pas une ClassEtat.");
-                    userEJB.validerObject(state, connection);
+                    object result = userEJB.validerObject(state, connection);
                     id = state.getTuppleID();
+                    // Le visa peut produire un avertissement non persisté (ex. naissance
+                    // sans logement) : on le transmet à la fiche via TempData.
+                    if (result is Acte acteValide && !string.IsNullOrWhiteSpace(acteValide.Avertissement))
+                        TempData["Avertissement"] = acteValide.Avertissement;
                     break;
                 }
                 case "annuler":

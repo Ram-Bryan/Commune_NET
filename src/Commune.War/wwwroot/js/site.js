@@ -123,6 +123,7 @@
     const styleFokontany = { color: "#2f7d5c", weight: 1.5, fillColor: "#67b98e", fillOpacity: 0.14 };
     const styleFokontanySurvol = { color: "#1c523b", weight: 2.5, fillColor: "#67b98e", fillOpacity: 0.34 };
     const styleCible = { color: "#b8860b", weight: 3, fillColor: "#e0b64a", fillOpacity: 0.3 };
+    const styleCommuneCible = { color: "#14405e", weight: 3, fillColor: "#4f9cc9", fillOpacity: 0.28 };
     const styleDessin = { color: "#b8860b", weight: 2.5, fillColor: "#e0b64a", fillOpacity: 0.22 };
     const styleTrace = { color: "#b8860b", weight: 2, fill: false, dashArray: "6 6" };
     const styleFermeture = { color: "#b8860b", weight: 2, fill: false, dashArray: "3 5", opacity: 0.75 };
@@ -612,7 +613,7 @@
         }).catch(function () { /* repli silencieux */ });
     };
 
-    /* Fiche logement : fokontany surligné + marqueur */
+    /* Fiche logement : commune et fokontany surlignés + marqueur */
     window.ficheLogement = function (selecteurCarte, idCommune, idFokontany, longitude, latitude) {
         const carte = creerCarte(selecteurCarte);
         if (!carte) return;
@@ -623,11 +624,22 @@
         }
 
         Promise.all([
+            charger("/geo/communes"),
             charger("/geo/fokontany?idCommune=" + encodeURIComponent(idCommune)),
             charger("/geo/logements?idFokontany=" + encodeURIComponent(idFokontany))
         ]).then(function (resultats) {
-            const fokontanys = resultats[0];
-            const logements = resultats[1];
+            const communes = resultats[0];
+            const fokontanys = resultats[1];
+            const logements = resultats[2];
+
+            let communeCible = null;
+            (communes.features || []).forEach(function (feature) {
+                if (!feature.properties || feature.properties.id !== idCommune) return;
+                communeCible = L.geoJSON(feature, {
+                    style: styleCommuneCible,
+                    onEachFeature: function (f, layer) { layer.bindPopup(f.properties.nom); }
+                }).addTo(carte);
+            });
 
             let cible = null;
             (fokontanys.features || []).forEach(function (feature) {
@@ -648,6 +660,7 @@
             }
 
             if (cible) ajuster(carte, cible);
+            else if (communeCible) ajuster(carte, communeCible);
             else if (marqueur) carte.setView(marqueur.getLatLng(), 16);
         }).catch(function () { /* repli silencieux */ });
     };
@@ -726,82 +739,3 @@
         }
     };
 })();
-
-/* ------------------------------------------------------------------ */
-/* Saisie d'acte : champs dépendants du type                           */
-/* ------------------------------------------------------------------ */
-window.acteSaisie = function () {
-    const formulaire = document.getElementById("formulaire-acte");
-    if (!formulaire) return;
-    const type = document.getElementById("idtypeacte");
-    const montant = document.getElementById("montant");
-    if (!type) return;
-
-    const aide = document.getElementById("aide-personnes");
-
-    const aides = {
-        NAISSANCE: "Une seule personne : le nouveau-né.",
-        DECES: "Une seule personne : le défunt.",
-        RESIDENCE: "Une seule personne : le titulaire.",
-        CERTIFICATION: "Une seule personne : celle qui présente le document.",
-        LEGALISATION: "Une seule personne : le signataire.",
-        CIN: "Une seule personne : le titulaire.",
-        MARIAGE: "Deux personnes : les deux époux.",
-        DIVORCE: "Deux personnes : les deux époux.",
-        DEMENAGEMENT: "Une ou plusieurs personnes : les personnes qui déménagent."
-    };
-
-    function visible(element, valeur) {
-        if (!element || !element.dataset || !element.dataset.types) return true;
-        return element.dataset.types.split(/\s+/).indexOf(valeur) !== -1;
-    }
-
-    function appliquer() {
-        const valeur = type.value;
-        formulaire.querySelectorAll("[data-types]").forEach(function (element) {
-            let affiche = true;
-            let courant = element;
-            while (courant && courant !== document.body) {
-                if (courant.dataset && courant.dataset.types && !visible(courant, valeur)) {
-                    affiche = false;
-                    break;
-                }
-                courant = courant.parentElement;
-            }
-            element.hidden = !affiche;
-        });
-        if (aide) aide.textContent = aides[valeur] || "Sélectionnez une ou plusieurs personnes selon le type d'acte.";
-
-        const option = type.options[type.selectedIndex];
-        if (montant && option && option.dataset.prix !== undefined) {
-            const prix = option.dataset.prix;
-            if (montant.value === "" || montant.dataset.auto === "1") {
-                montant.value = prix;
-                montant.dataset.auto = "1";
-            } else {
-                montant.dataset.auto = "0";
-            }
-        }
-    }
-
-    type.addEventListener("change", function () {
-        if (montant) montant.dataset.auto = "1";
-        appliquer();
-    });
-    if (montant) {
-        montant.addEventListener("input", function () { montant.dataset.auto = "0"; });
-    }
-
-    formulaire.querySelectorAll(".lien-famille").forEach(function (lien) {
-        lien.addEventListener("click", function (evenement) {
-            evenement.preventDefault();
-            const cibles = (lien.dataset.cibles || "").split(",").filter(Boolean);
-            cibles.forEach(function (id) {
-                const casee = formulaire.querySelector('input[name="PersonneIds"][value="' + id + '"]');
-                if (casee) casee.checked = true;
-            });
-        });
-    });
-
-    appliquer();
-};

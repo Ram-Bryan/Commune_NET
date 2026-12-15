@@ -7,6 +7,9 @@
 
 -- ============================================================================
 -- 1. GÉOGRAPHIE
+--    GEOJSON est un CLOB et non un type JSON : Oracle 11g ne connaît ni
+--    IS JSON ni les contraintes JSON. La validité du GeoJSON est donc
+--    contrôlée côté serveur par commune.GeoJson.Validate avant écriture.
 -- ============================================================================
 CREATE TABLE COMMUNE (
   id       VARCHAR2(50)  PRIMARY KEY,

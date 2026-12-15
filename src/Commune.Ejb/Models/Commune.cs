@@ -25,6 +25,10 @@ public sealed class Commune : ClassMAPTable
             "SELECT COUNT(*) FROM fokontany WHERE idcommune = ?", id) ?? 0);
         if (references > 0)
             throw new InvalidOperationException("Suppression impossible : la commune contient des fokontany.");
+        int actes = Convert.ToInt32(Data.Db.Scalar(connection,
+            "SELECT COUNT(*) FROM acte WHERE idcommune = ?", id) ?? 0);
+        if (actes > 0)
+            throw new InvalidOperationException("Suppression impossible : la commune est référencée par un acte.");
     }
 
     public override string[] getMotCles() => new[] { "nom" };

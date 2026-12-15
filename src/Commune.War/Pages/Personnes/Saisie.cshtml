@@ -23,7 +23,9 @@
     pi.getFormu().getChamp("lieunaissance")?.setLibelle("Lieu de naissance");
     pi.getFormu().getChamp("idpere")?.setLibelle("Père");
     pi.getFormu().getChamp("idmere")?.setLibelle("Mère");
-    pi.getFormu().getChamp("datedeces")?.setLibelle("Date de décès");
+    // DATE_DECES n'est jamais saisie à la main : seul le visa d'un acte de décès
+    // la renseigne (§5.1).
+    pi.getFormu().getChamp("datedeces")?.setVisible(false);
 
     bool modification = string.Equals(request.GetValueOrDefault("acte"), "update", StringComparison.OrdinalIgnoreCase);
     if (!modification)
@@ -35,6 +37,9 @@
         logement.setPageAppelComplete("commune.LogementLib", "id", "logement_lib");
         logement.setAutre("data-ac-colfiltre='nom' data-ac-affiche='nom'");
         champs.Add(logement);
+        ApjCore.Affichage.Champ debut = new("datedebut", "Début de résidence (facultatif)");
+        debut.setType("date");
+        champs.Add(debut);
         pi.getFormu().setListeChamp(champs.ToArray());
     }
 

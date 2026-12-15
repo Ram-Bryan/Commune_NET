@@ -29,6 +29,9 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
     public string idactecible { get; set; }
     public string designation { get; set; }
 
+    /// <summary>Avertissement non persisté produit au visa (ex. naissance sans logement).</summary>
+    public string Avertissement { get; set; }
+
     public Acte()
     {
         setNomTable("acte");
@@ -67,6 +70,7 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
             iddemandeur = cible?.iddemandeur,
             dateacte = DateTime.Today,
             dateevenement = cible?.dateevenement ?? cible?.dateacte,
+            montant = type.prix,
             idactecible = cible?.id,
             designation = designation?.Trim()
         };
@@ -126,7 +130,7 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         TypeActe type = RequireType(c, idtypeacte);
         idtypeacte = type.id;
         Prepare(c, type, ids, creation: true);
-        CheckStructure(type, ids);
+        CheckStructure(type, ids, type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible));
         CheckConditionalFields(this, type);
 
         etat = ApjCore.Constante.ConstanteEtat.getEtatCreer();
@@ -158,7 +162,7 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         TypeActe type = RequireType(c, idtypeacte);
         idtypeacte = type.id;
         Prepare(c, type, ids, creation: false);
-        CheckStructure(type, ids);
+        CheckStructure(type, ids, type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible));
         CheckConditionalFields(this, type);
 
         etat = ApjCore.Constante.ConstanteEtat.getEtatCreer();
@@ -213,12 +217,13 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         TypeActe type = RequireType(connection, acte.idtypeacte);
         List<string> ids = PersonneIds(connection, acte.id);
         List<Personne> personnes = PersonnesBrutes(connection, acte.id);
-        CheckStructure(type, ids);
+        CheckStructure(type, ids, type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(acte.idactecible));
         CheckConditionalFields(acte, type);
         CheckVisa(connection, acte, type, personnes);
 
         // (3) appliquer les effets du type
         AppliquerEffets(connection, acte, type, personnes, user);
+        this.Avertissement = acte.Avertissement;
 
         // (4) état validé dans la même transaction
         acte.setMode("modif");
@@ -249,7 +254,11 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
                     idLogement = pere?.idlogement;
                 }
                 if (string.IsNullOrWhiteSpace(idLogement))
+                {
+                    acte.Avertissement = "Aucun logement n'a été trouvé pour la résidence du nouveau-né : "
+                        + "aucune résidence n'a été créée.";
                     break;
+                }
                 InsertResidence(connection, bebe.id, idLogement, bebe.datenaissance ?? dateEffet, acte.id, user);
                 break;
             }
@@ -257,6 +266,7 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
             {
                 Personne defunt = personnes[0];
                 defunt.datedeces = dateEffet;
+                defunt.AutoriserDateDeces();
                 defunt.updateObject(user, connection);
                 Mariage ouvert = MariageOuvert(connection, defunt.id);
                 if (ouvert != null)
@@ -306,18 +316,22 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
     private static void CheckVisa(DbConnection connection, Acte acte, TypeActe type, List<Personne> personnes)
     {
         DateTime dateEffet = acte.DateEvenementEffective;
+        OperationActe operation = ConstanteCommune.ParseOperation(type.operation);
+        // Une certification ou une légalisation ne produit aucun effet métier :
+        // elle peut porter sur un acte dont les personnes sont depuis décédées.
+        bool sansEffet = operation is OperationActe.CERTIFICATION or OperationActe.LEGALISATION;
 
         foreach (Personne personne in personnes)
         {
             if (personne.datedeces.HasValue
-                && ConstanteCommune.ParseOperation(type.operation) is not OperationActe.DECES
-                    and not OperationActe.DIVORCE)
+                && !sansEffet
+                && operation is not (OperationActe.DECES or OperationActe.DIVORCE))
             {
                 throw new InvalidOperationException($"La personne {Nom(personne)} est décédée : aucun nouvel acte ne peut la concerner.");
             }
         }
 
-        switch (ConstanteCommune.ParseOperation(type.operation))
+        switch (operation)
         {
             case OperationActe.NAISSANCE:
             {
@@ -383,8 +397,6 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
             {
                 if (type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(acte.idactecible))
                     RequireCibleValidee(connection, acte.idactecible);
-                if (personnes[0].datedeces.HasValue)
-                    throw new InvalidOperationException("La personne concernée doit être vivante.");
                 break;
             }
             case OperationActe.CIN:
@@ -546,16 +558,20 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         }
 
         dateacte ??= DateTime.Today;
-        // La commune qui délivre est celle où habite la première personne concernée
-        // (logement -> fokontany -> commune). Pour un nouveau-né sans résidence,
-        // on remonte aux parents, puis au demandeur.
+        // La commune de délivrance peut être choisie dans le formulaire. À défaut,
+        // elle se déduit de la résidence des personnes, du demandeur, puis du
+        // logement de destination (cas des arrivées, sans résidence précédente).
         bool communeDeCible = type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible);
-        if (!communeDeCible)
+        if (!communeDeCible && string.IsNullOrWhiteSpace(idcommune))
+        {
             idcommune = CommuneDeReference(connection, ids)
                 ?? CommuneDePersonne(connection, iddemandeur)
-                ?? idcommune;
-        if (string.IsNullOrWhiteSpace(idcommune))
-            throw new InvalidOperationException("La commune de résidence de la personne concernée est obligatoire.");
+                ?? CommuneDuLogement(connection, idlogement);
+        }
+        if (string.IsNullOrWhiteSpace(idcommune)
+            || Convert.ToInt32(Data.Db.Scalar(connection,
+                "SELECT COUNT(*) FROM commune WHERE id = ?", idcommune) ?? 0) == 0)
+            throw new InvalidOperationException("La commune de délivrance est obligatoire et doit exister.");
         if (string.IsNullOrWhiteSpace(iddemandeur))
             throw new InvalidOperationException("Le demandeur est obligatoire.");
         if (Personne.Get(connection, iddemandeur) == null)
@@ -565,9 +581,6 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
             throw new InvalidOperationException("La date de l'événement est obligatoire pour ce type d'acte.");
         if (dateevenement.HasValue && dateevenement > dateacte)
             throw new InvalidOperationException("La date de l'événement ne peut pas être postérieure à la date de l'acte.");
-
-        if (creation)
-            montant = type.prix;
 
         if (operation == OperationActe.CIN && ids.Count > 0)
         {
@@ -585,18 +598,28 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         }
     }
 
-    private static void CheckStructure(TypeActe type, List<string> ids)
+    private static void CheckStructure(TypeActe type, List<string> ids, bool ignorerMaximum = false)
     {
         if (ids.Count == 0)
             throw new InvalidOperationException("Au moins une personne concernée est obligatoire.");
 
-        if (ids.Count < type.personnesmin || (type.personnesmax.HasValue && ids.Count > type.personnesmax.Value))
-            throw new InvalidOperationException($"Ce type d'acte concerne entre {type.personnesmin} et " +
-                (type.personnesmax?.ToString() ?? "un nombre illimité") + " personne(s).");
+        // Pour une certification/légalisation, les personnes sont reprises de la
+        // cible : PERSONNESMAX ne doit donc pas s'appliquer à ce groupe hérité (§5.8).
+        if (ids.Count < type.personnesmin
+            || (!ignorerMaximum && type.personnesmax.HasValue && ids.Count > type.personnesmax.Value))
+        {
+            string maximum = ignorerMaximum
+                ? "un nombre illimité"
+                : type.personnesmax?.ToString() ?? "un nombre illimité";
+            throw new InvalidOperationException($"Ce type d'acte concerne entre {type.personnesmin} et "
+                + maximum + " personne(s).");
+        }
     }
 
     private static void CheckConditionalFields(Acte acte, TypeActe type)
     {
+        if (acte.montant < 0)
+            throw new InvalidOperationException("Le montant ne peut pas être négatif.");
         if (type.logementobligatoire == 1 && string.IsNullOrWhiteSpace(acte.idlogement))
             throw new InvalidOperationException("Le logement de destination est obligatoire pour un déménagement.");
         if (type.ciblepossible == 1 && string.IsNullOrWhiteSpace(acte.idactecible)
@@ -820,6 +843,14 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         return Data.Db.Scalar<string>(connection,
             "SELECT f.idcommune FROM residence_actuelle r JOIN logement l ON l.id = r.idlogement " +
             "JOIN fokontany f ON f.id = l.idfokontany WHERE r.idpersonne = ?", idPersonne);
+    }
+
+    private static string CommuneDuLogement(DbConnection connection, string idLogement)
+    {
+        if (string.IsNullOrWhiteSpace(idLogement)) return null;
+        return Data.Db.Scalar<string>(connection,
+            "SELECT f.idcommune FROM logement l JOIN fokontany f ON f.id = l.idfokontany WHERE l.id = ?",
+            idLogement);
     }
 
     private static string CommuneDeReference(DbConnection connection, List<string> ids)

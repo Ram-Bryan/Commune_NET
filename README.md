@@ -23,6 +23,9 @@ La spécification complète se trouve dans [`docs/projet.md`](docs/projet.md).
 - `data/2-apj.sql` : schéma partagé du framework APJ.
 - `data/4-schema.sql` : schéma du projet (tables, vues, séquences, fonctions), dont `DASHBOARD_LIB`.
 - `data/5-seed.sql` : données de démonstration et menu dynamique APJ.
+- `data/6-migration-certification.sql` : migration à appliquer sur une base
+  existante pour retirer la limite de personnes des certifications et
+  légalisations.
 - `data/drop.sql` : suppression complète des objets du projet.
 
 ## Base de données
