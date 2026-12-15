@@ -45,12 +45,14 @@
                     const bouton = document.createElement("button");
                     bouton.type = "button";
                     bouton.className = "autocomplete-apj__option";
+                    bouton.dataset.id = option.id || "";
                     bouton.textContent = option.valeur || option.id || "";
                     bouton.addEventListener("mousedown", function (event) { event.preventDefault(); });
                     bouton.addEventListener("click", function () { choisir(option); });
                     resultats.appendChild(bouton);
                 });
                 resultats.hidden = options.length === 0;
+                resultats.dispatchEvent(new CustomEvent("autocomplete-apj:affiche", { bubbles: true }));
             }
 
             champ.addEventListener("input", function () {

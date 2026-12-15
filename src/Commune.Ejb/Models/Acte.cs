@@ -546,8 +546,16 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         }
 
         dateacte ??= DateTime.Today;
+        // La commune qui délivre est celle où habite la première personne concernée
+        // (logement -> fokontany -> commune). Pour un nouveau-né sans résidence,
+        // on remonte aux parents, puis au demandeur.
+        bool communeDeCible = type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible);
+        if (!communeDeCible)
+            idcommune = CommuneDeReference(connection, ids)
+                ?? CommuneDePersonne(connection, iddemandeur)
+                ?? idcommune;
         if (string.IsNullOrWhiteSpace(idcommune))
-            throw new InvalidOperationException("La commune qui délivre l'acte est obligatoire.");
+            throw new InvalidOperationException("La commune de résidence de la personne concernée est obligatoire.");
         if (string.IsNullOrWhiteSpace(iddemandeur))
             throw new InvalidOperationException("Le demandeur est obligatoire.");
         if (Personne.Get(connection, iddemandeur) == null)
@@ -803,6 +811,37 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
             "SELECT COUNT(*) FROM residence_actuelle r JOIN logement l ON l.id = r.idlogement " +
             "JOIN fokontany f ON f.id = l.idfokontany WHERE r.idpersonne = ? AND f.idcommune = ?",
             idPersonne, idCommune) ?? 0) > 0;
+    }
+
+    /// <summary>Commune de la résidence actuelle : logement -> fokontany -> commune.</summary>
+    private static string CommuneDePersonne(DbConnection connection, string idPersonne)
+    {
+        if (string.IsNullOrWhiteSpace(idPersonne)) return null;
+        return Data.Db.Scalar<string>(connection,
+            "SELECT f.idcommune FROM residence_actuelle r JOIN logement l ON l.id = r.idlogement " +
+            "JOIN fokontany f ON f.id = l.idfokontany WHERE r.idpersonne = ?", idPersonne);
+    }
+
+    private static string CommuneDeReference(DbConnection connection, List<string> ids)
+    {
+        if (ids == null) return null;
+        foreach (string idPersonne in ids)
+        {
+            string commune = CommuneDePersonne(connection, idPersonne);
+            if (!string.IsNullOrWhiteSpace(commune)) return commune;
+        }
+        // Nouveau-né : la résidence de la mère puis du père fait foi.
+        foreach (string idPersonne in ids)
+        {
+            Personne personne = Personne.Get(connection, idPersonne);
+            if (personne == null) continue;
+            foreach (string parent in new[] { personne.idmere, personne.idpere })
+            {
+                string commune = CommuneDePersonne(connection, parent);
+                if (!string.IsNullOrWhiteSpace(commune)) return commune;
+            }
+        }
+        return null;
     }
 
     private static bool ExisteActeEtat(DbConnection connection, string idPersonne, string idType, int etat, string exclude)

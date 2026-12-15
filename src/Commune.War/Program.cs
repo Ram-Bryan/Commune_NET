@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using ApjCore.Utilitaire;
 using commune;
+using commune.Data;
 using Microsoft.AspNetCore.Mvc;
 using Oracle.ManagedDataAccess.Client;
 
@@ -119,14 +120,56 @@ app.MapGet("/personnes/famille-liee", (HttpRequest request) =>
     using var connection = new UtilDB().GetConn();
     PersonneLib personne = Personne.GetLib(connection, idPersonne);
     if (personne == null) return Results.NotFound();
-    List<string> ids = string.IsNullOrWhiteSpace(personne.idlogement)
-        ? new List<string>()
+    var membres = string.IsNullOrWhiteSpace(personne.idlogement)
+        ? new List<object>()
         : Personne.Famille(connection, idPersonne)
             .Where(membre => !membre.datedeces.HasValue && membre.idlogement == personne.idlogement)
-            .Select(membre => membre.idmembre)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .GroupBy(membre => membre.idmembre, StringComparer.OrdinalIgnoreCase)
+            .Select(groupe => groupe.First())
+            .Select(membre => new
+            {
+                id = membre.idmembre,
+                nomcomplet = membre.membrelib,
+                lien = membre.lien
+            })
+            .Cast<object>()
             .ToList();
-    return Results.Json(ids);
+    return Results.Json(new
+    {
+        idlogement = personne.idlogement,
+        idcommune = personne.idcommune,
+        membres
+    });
+}).RequireAuthorization();
+
+app.MapGet("/personnes/residence-actuelle", (HttpRequest request) =>
+{
+    string idPersonne = request.Query["idPersonne"].ToString();
+    if (string.IsNullOrWhiteSpace(idPersonne)) return Results.BadRequest();
+    using var connection = new UtilDB().GetConn();
+    PersonneLib personne = Personne.GetLib(connection, idPersonne);
+    if (personne == null) return Results.NotFound();
+    return Results.Json(new
+    {
+        idlogement = personne.idlogement,
+        logementlib = personne.logementlib,
+        idcommune = personne.idcommune,
+        communelib = personne.communelib,
+        datedeces = personne.datedeces
+    });
+}).RequireAuthorization();
+
+app.MapGet("/personnes/conjoint", (HttpRequest request) =>
+{
+    string idPersonne = request.Query["idPersonne"].ToString();
+    if (string.IsNullOrWhiteSpace(idPersonne)) return Results.BadRequest();
+    using var connection = new UtilDB().GetConn();
+    FamilleLib conjoint = Personne.Famille(connection, idPersonne)
+        .FirstOrDefault(membre => string.Equals(membre.lien, "CONJOINT", StringComparison.OrdinalIgnoreCase)
+            && !membre.datedeces.HasValue);
+    return Results.Json(conjoint == null
+        ? new { id = (string)null, nomcomplet = (string)null }
+        : new { id = conjoint.idmembre, nomcomplet = conjoint.membrelib });
 }).RequireAuthorization();
 
 app.MapGet("/personnes/relations-mariage", (HttpRequest request) =>
@@ -135,13 +178,56 @@ app.MapGet("/personnes/relations-mariage", (HttpRequest request) =>
         return Results.BadRequest();
     string reference = request.Query["reference"].ToString();
     string candidate = request.Query["candidate"].ToString();
-    if (string.IsNullOrWhiteSpace(reference) || string.IsNullOrWhiteSpace(candidate))
+    if (string.IsNullOrWhiteSpace(reference))
         return Results.BadRequest();
     using var connection = new UtilDB().GetConn();
+
+    if (!string.IsNullOrWhiteSpace(candidate))
+    {
+        return Results.Json(new
+        {
+            referenceMarie = Personne.AUnMariageOuvert(connection, reference),
+            dejaMarie = Personne.AUnMariageOuvert(connection, candidate),
+            parentEnfant = Personne.SontParentEtEnfant(connection, reference, candidate)
+        });
+    }
+
+    // Contexte complet pour guider le choix dans la liste des personnes :
+    // conjoint actuel, personnes déjà mariées et liens parent/enfant.
+    FamilleLib conjoint = Personne.Famille(connection, reference)
+        .FirstOrDefault(membre => string.Equals(membre.lien, "CONJOINT", StringComparison.OrdinalIgnoreCase)
+            && !membre.datedeces.HasValue);
+    List<string> dejaMaries = Db.Query<Mariage>(connection,
+            "SELECT id, idconjoint1, idconjoint2, datedebut, idactedebut, idactefin FROM mariage WHERE idactefin IS NULL")
+        .SelectMany(mariage => new[] { mariage.idconjoint1, mariage.idconjoint2 })
+        .Where(id => !string.IsNullOrWhiteSpace(id))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    Personne personne = Personne.Get(connection, reference);
+    List<string> enfants = Db.Query<Personne>(connection,
+            "SELECT id, nom, prenom, idsexe, datenaissance, lieunaissance, idpere, idmere, datedeces " +
+            "FROM personne WHERE idpere = ? OR idmere = ?", reference, reference)
+        .Select(enfant => enfant.id)
+        .ToList();
+    List<string> parents = new[] { personne?.idpere, personne?.idmere }
+        .Where(id => !string.IsNullOrWhiteSpace(id))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    List<string> decedes = Db.Query<Personne>(connection,
+            "SELECT id, nom, prenom, idsexe, datenaissance, lieunaissance, idpere, idmere, datedeces " +
+            "FROM personne WHERE datedeces IS NOT NULL")
+        .Select(defunt => defunt.id)
+        .ToList();
+
     return Results.Json(new
     {
-        dejaMarie = Personne.AUnMariageOuvert(connection, candidate),
-        parentEnfant = Personne.SontParentEtEnfant(connection, reference, candidate)
+        referenceMarie = Personne.AUnMariageOuvert(connection, reference),
+        conjointId = conjoint?.idmembre,
+        conjointNom = conjoint?.membrelib,
+        dejaMaries,
+        enfants,
+        parents,
+        decedes
     });
 }).RequireAuthorization();
 

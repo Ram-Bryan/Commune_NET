@@ -74,6 +74,127 @@
 }
 .personne-relation-alerte[hidden] { display: none; }
 
+/* --- Saisie d'acte : guidance métier -------------------------------- */
+.personne-indicateur {
+    display: inline-flex;
+    align-items: center;
+    margin-left: .5rem;
+    color: var(--texte-doux);
+    font-size: .78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.personne-indicateur[hidden] { display: none; }
+.personne-numero {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    margin-right: .4rem;
+    border-radius: 50%;
+    background: var(--vert-clair);
+    color: var(--vert-fonce);
+    font-size: .76rem;
+    font-weight: 700;
+}
+.table tbody tr.ligne-reference > td { background: #f4faf7; }
+.table tbody tr.ligne-invalide > td { background: #fdf0ef; }
+.table tbody tr.ligne-invalide input:not([type="checkbox"]),
+.table tbody tr.ligne-invalide select { border-color: var(--rouge); background: #fff9f8; }
+.table tbody tr.ligne-invalide .personne-indicateur { color: var(--rouge); }
+.table tbody tr.ligne-conjoint-actuel > td { background: #eef5fa; }
+.table tbody tr.ligne-conjoint-actuel .personne-indicateur { color: #1f5f8b; }
+.table tbody tr.ligne-foyer > td { background: #f1f8f3; }
+.table tbody tr.ligne-foyer .personne-indicateur { color: #176b3a; }
+.table tbody tr.ligne-valide > td { background: #f1f8f3; }
+.table tbody tr.ligne-valide .personne-indicateur { color: #176b3a; }
+.champ-invalide { border-color: var(--rouge) !important; background: #fff9f8 !important; }
+.table .ids-case { display: none; }
+.table td:first-child { white-space: nowrap; }
+.retirer-personne-ligne {
+    margin-left: .35rem;
+    padding: .2rem .45rem;
+    border: 1px solid var(--bord-fort);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--texte-doux);
+    font: inherit;
+    font-size: .75rem;
+    cursor: pointer;
+}
+.retirer-personne-ligne:hover { color: var(--rouge); border-color: #e3bab6; background: var(--rouge-clair); }
+.retirer-personne-ligne[disabled] { display: none; }
+.autocomplete-apj__option--conjoint { color: #1f5f8b; background: #eef5fa; font-weight: 600; }
+.autocomplete-apj__option--foyer { color: #176b3a; background: #f1f8f3; }
+.autocomplete-apj__option--invalide { color: #8f2b2b; background: #fdf0ef; }
+.autocomplete-apj__option--invalide::after,
+.autocomplete-apj__option--conjoint::after,
+.autocomplete-apj__option--foyer::after {
+    margin-left: .45rem;
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .02em;
+}
+.autocomplete-apj__option--invalide::after { content: attr(data-raison); }
+.autocomplete-apj__option--conjoint::after { content: "Conjoint actuel"; }
+.autocomplete-apj__option--foyer::after { content: "Foyer"; }
+.notice-info { color: #14503f; border-color: #b9dccd; background: var(--vert-clair); }
+.notice-attention { color: #7a4a10; border-color: #ecd3a6; background: #fdf6e7; }
+.formulaire-certification {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    margin-left: .5rem;
+    vertical-align: middle;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+.etape-titre {
+    display: flex;
+    align-items: baseline;
+    gap: .55rem;
+    margin: 1.15rem 0 .4rem;
+    font-size: .95rem;
+    font-weight: 700;
+    color: var(--vert-fonce);
+}
+.etape-titre small { font-weight: 500; color: var(--texte-doux); font-size: .8rem; }
+.resume-champs {
+    margin: 0;
+    padding: .7rem .9rem;
+    border-left: 3px solid var(--vert);
+    border-radius: 0 var(--rayon-petit) var(--rayon-petit) 0;
+    background: var(--vert-clair);
+    color: var(--vert-fonce);
+    font-size: .86rem;
+}
+.type-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: .75rem;
+}
+.type-card {
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+    padding: .85rem .95rem;
+    border: 1px solid var(--bord-fort);
+    border-radius: var(--rayon-petit);
+    background: var(--surface);
+    color: var(--texte);
+    text-decoration: none;
+    transition: border-color .15s, background .15s, transform .15s;
+}
+.type-card:hover {
+    border-color: var(--vert);
+    background: var(--vert-clair);
+    text-decoration: none;
+    transform: translateY(-1px);
+}
+.type-card strong { color: var(--vert-fonce); font-size: .95rem; }
+.type-card span { color: var(--texte-doux); font-size: .8rem; }
+
 * { box-sizing: border-box; }
 
 [hidden] { display: none !important; }
