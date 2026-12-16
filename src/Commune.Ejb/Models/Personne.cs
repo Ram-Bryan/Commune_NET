@@ -83,7 +83,7 @@ public sealed class Personne : ClassMAPTable
     public override void controler(DbConnection connection)
     {
         Validate(this);
-        ControlerParents();
+        ControlerParents(connection);
     }
 
     public override void controlerUpdate(DbConnection connection)
@@ -91,7 +91,7 @@ public sealed class Personne : ClassMAPTable
         Personne existing = Get(connection, id) ?? throw new InvalidOperationException("Personne introuvable.");
         if (!dateDecesAutorisee) datedeces = existing.datedeces;
         Validate(this);
-        ControlerParents();
+        ControlerParents(connection);
     }
 
     public override void controlerDelete(DbConnection connection)
@@ -236,10 +236,23 @@ public sealed class Personne : ClassMAPTable
 
     private void ControlerParents()
     {
+        idpere = string.IsNullOrWhiteSpace(idpere) ? null : idpere.Trim();
+        idmere = string.IsNullOrWhiteSpace(idmere) ? null : idmere.Trim();
         if (!string.IsNullOrWhiteSpace(id) && (idpere == id || idmere == id))
             throw new InvalidOperationException("Une personne ne peut pas être son propre parent.");
         if (!string.IsNullOrEmpty(idpere) && idpere == idmere)
             throw new InvalidOperationException("Le père et la mère doivent être deux personnes distinctes.");
+    }
+
+    private void ControlerParents(DbConnection connection)
+    {
+        ControlerParents();
+        if (!string.IsNullOrWhiteSpace(idpere)
+            && Convert.ToInt32(Data.Db.Scalar(connection, "SELECT COUNT(*) FROM personne WHERE id = ?", idpere) ?? 0) == 0)
+            throw new InvalidOperationException("Le père indiqué est introuvable.");
+        if (!string.IsNullOrWhiteSpace(idmere)
+            && Convert.ToInt32(Data.Db.Scalar(connection, "SELECT COUNT(*) FROM personne WHERE id = ?", idmere) ?? 0) == 0)
+            throw new InvalidOperationException("La mère indiquée est introuvable.");
     }
 
     private static void Validate(Personne personne)

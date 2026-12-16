@@ -16,8 +16,8 @@ des actes administratifs payants, et consulte l'historique de chaque personne.
 
 1. Gérer la hiérarchie géographique : commune → fokontany → logement → personnes.
 2. Gérer les personnes et leur historique de résidence (chaque déménagement est conservé).
-3. Délivrer neuf types d'actes payants (§4). Un acte est créé, puis **visé** ; ses effets sur les données
-   s'appliquent uniquement au visa, dans une seule transaction.
+3. Délivrer les types d'actes payants (§4 ; dix types de démonstration, dont `AUTRE`). Un acte est créé, puis
+   **visé** ; ses effets sur les données s'appliquent uniquement au visa, dans une seule transaction.
 4. Afficher une **fiche personne** complète : résidence actuelle avec carte, historique des actes, historique des
    demandes, historique des logements, famille (conjoint et enfants).
 5. Afficher une **carte** des communes et fokontany avec surlignage au survol et au clic.
@@ -96,7 +96,8 @@ résidence. `UNIQUE (ID_PERSONNE, DATE_DEBUT)`.
 **MARIAGE** : en cours tant que `ID_ACTE_FIN` est vide ; ce champ référence l'acte de divorce ou de décès qui l'a
 terminé. `ID_ACTE_DEBUT` référence l'acte de mariage. Un seul mariage ouvert par personne.
 
-**TYPE_ACTE** : `ID` est le code stable et `OPERATION` référence l'une des neuf valeurs de `OperationActe`.
+**TYPE_ACTE** : `ID` est le code stable et `OPERATION` référence l'une des dix valeurs de `OperationActe`
+(dont `AUTRE`).
 Plusieurs types d'acte peuvent partager la même opération métier : leur code, leur nom, leur tarif et leurs champs
 spécifiques restent distincts. `PRIX` est le tarif courant ; `DUREEVALIDITEMOIS`, `AGEMINIMUM` et `PERSONNESMAX` sont facultatives.
 `PERSONNESMIN` et `PERSONNESMAX` s'appliquent aux lignes effectivement renseignées du formulaire de saisie.
@@ -196,18 +197,24 @@ convention des autres vues `_LIB` du framework. Pour un défunt, `PERSONNE_LIB` 
 
 ### 5.1 Enregistrement d'une personne (hors acte)
 - **Création** : INSERT `PERSONNE`. Option « reprise de données » : INSERT `RESIDENCE` (logement choisi, date de début
-  choisie, `ID_ACTE_DEBUT` vide).
+  choisie, `ID_ACTE_DEBUT` vide) ; ce choix ne crée jamais de certificat de résidence.
+  Case facultative « Voulez-vous directement créer son acte de naissance » : si elle est cochée, l'acte de naissance
+  est créé dans la **même transaction** que la personne et sa résidence initiale (un échec annule l'ensemble) ;
+  sinon l'acte est créé ultérieurement depuis la saisie d'acte.
 - **Modification** : UPDATE `PERSONNE`. `DATE_DECES` n'est jamais modifiable à la main (uniquement par un acte de décès).
 - **Suppression** : DELETE `PERSONNE` seulement si aucune table ne la référence (acte, résidence, mariage, parent) ;
   sinon message clair (ne pas laisser remonter l'erreur Oracle brute).
 
 ### 5.2 Naissance
 - **Préalable** : la `PERSONNE` du nouveau-né est déjà créée (avec père et mère si connus). `ACTE_PERSONNE` = [nouveau-né].
+  La saisie d'un acte de naissance propose les listes déroulantes « Père » et « Mère » (personnes vivantes) et
+  enregistre les parents choisis sur le nouveau-né avant les contrôles. Le logement est déduit en priorité de la
+  résidence actuelle du père, puis de celle de la mère, lorsque le champ logement reste vide.
 - **Préconditions au visa** : le nouveau-né n'a aucun autre acte de naissance visé ; les parents indiqués sont
   distincts, nés avant l'enfant, et la mère est vivante à la naissance.
-- **Effets** : INSERT `RESIDENCE` (nouveau-né, logement = `ACTE.ID_LOGEMENT`, sinon la résidence actuelle de la mère,
-  sinon celle du père ; `DATE_DEBUT` = date de naissance ; `ID_ACTE_DEBUT` = l'acte). Aucun logement trouvé : pas de
-  résidence créée, avertissement affiché.
+- **Effets** : INSERT `RESIDENCE` (nouveau-né, logement = `ACTE.ID_LOGEMENT`, sinon la résidence actuelle du père,
+  sinon celle de la mère, sinon celle du nouveau-né ; `DATE_DEBUT` = date de naissance ; `ID_ACTE_DEBUT` = l'acte).
+  Aucun logement trouvé : pas de résidence créée, avertissement affiché.
 
 ### 5.3 Décès
 - **Saisie** : `DATE_EVENEMENT` obligatoire. `ACTE_PERSONNE` = [défunt].
@@ -236,8 +243,9 @@ convention des autres vues `_LIB` du framework. Pour un défunt, `PERSONNE_LIB` 
 
 ### 5.6 Déménagement (payant)
 - **Saisie** : `ACTE.ID_LOGEMENT` = destination (obligatoire). `ACTE_PERSONNE` = les personnes qui déménagent (1 à n).
-  L'interface propose, pour la personne choisie, **son conjoint et ses enfants** qui habitent le même logement ; on
-  peut déplacer toute la famille ou un seul membre.
+  L'interface propose, pour la personne choisie, sa **famille directe** (conjoint en mariage ouvert, enfants, père et
+  mère) vivante et résidant dans le même logement ; aucune famille étendue (oncles, etc.) n'est proposée, et
+  l'utilisateur peut retirer des lignes. On peut déplacer toute la famille ou un seul membre.
 - **Règle « mpivady sy zanaka ihany »** : les personnes déplacées forment un groupe **relié** par des liens de
   mariage ouvert ou de filiation (`ID_PERE` / `ID_MERE`) ; une personne isolée de la famille est refusée.
 - **Préconditions** : toutes vivantes ; le logement de destination existe et diffère de leur logement actuel ; la
@@ -263,6 +271,8 @@ convention des autres vues `_LIB` du framework. Pour un défunt, `PERSONNE_LIB` 
   son dernier CIN visé (prérempli). `DATE_EXPIRATION` = `DATE_ACTE` + `DUREEVALIDITEMOIS`, si la durée est définie.
   Un acte est « remplacé » quand un autre acte le référence par `ID_ACTE_PRECEDENT` (aucun état supplémentaire).
   Aucun autre effet sur les données.
+- **Autres types (`AUTRE`)** : opération sans effet métier générique au visa ; l'acte reste soumis aux règles
+  communes (personnes concernées, champs configurés dans `TYPE_ACTE_CHAMP`, demandeur, commune, montant et visa).
 
 ### 5.9 Documents nécessaires (mécanisme prévu, table vide au MVP)
 À la création d'un acte de type X, lire `TYPE_ACTE_NECESSAIRE` : pour chaque type requis, créer automatiquement un
@@ -281,7 +291,8 @@ Au MVP, la table est vide, donc ce chemin ne fait rien, mais il doit exister.
 
 - **Stockage** : `COMMUNE.GEOJSON` et `FOKONTANY.GEOJSON` contiennent **la géométrie seule** (`Polygon` ou
   `MultiPolygon`), sans propriétés. Coordonnées en **[longitude, latitude]** ; anneau fermé (dernier point = premier).
-  Un `CHECK (… IS JSON)` valide la syntaxe. Colonnes facultatives : sans polygone, l'élément s'affiche sans limite.
+  Oracle 11g ne disposant pas de type/contrainte JSON, la syntaxe et les bornes sont validées côté serveur par
+  `commune.GeoJson.Validate` avant écriture. Colonnes facultatives : sans polygone, l'élément s'affiche sans limite.
 - **Accès** : la lecture et l'écriture de ces colonnes passent par du code dédié (commande Oracle paramétrée), jamais
   par le mapping générique. Les classes modèle ne les déclarent pas ; les listes et fiches utilisent les vues
   `_LIB` sans `GEOJSON`.
@@ -309,8 +320,8 @@ Au MVP, la table est vide, donc ce chemin ne fait rien, mais il doit exister.
 |---|---|
 | CRUD géographie | liste, saisie, fiche pour commune, fokontany, logement |
 | CRUD type d'acte | liste, saisie et fiche ; création d'un nouveau type avec choix de l'opération métier et configuration des champs spécifiques (`TYPE_ACTE_CHAMP`, obligatoires ou facultatifs) |
-| CRUD personne | liste filtrable, saisie (avec demandeur rapide), fiche |
-| Saisie d'acte | choix du type, personnes concernées par listes déroulantes du framework (une ligne vide au départ, lignes vides ignorées), champs communs et champs spécifiques configurés dans `TYPE_ACTE_CHAMP` ; le serveur rend, accepte et efface les champs spécifiques selon la configuration |
+| CRUD personne | liste filtrable, saisie (avec demandeur rapide, résidence initiale facultative et case « Voulez-vous directement créer son acte de naissance »), fiche |
+| Saisie d'acte | choix du type, personnes concernées par listes déroulantes du framework (une ligne vide au départ, lignes vides ignorées), champs communs et champs spécifiques configurés dans `TYPE_ACTE_CHAMP` ; le serveur rend, accepte et efface les champs spécifiques selon la configuration. Comportement adapté à l'opération : préremplissage du conjoint pour mariage/divorce, contrôle visuel du divorce (personne non mariée signalée en rouge), famille directe pour déménagement, listes père/mère pour naissance |
 | Fiche d'acte | détails, personnes concernées, boutons Modifier, Supprimer et **Viser** (seulement à l'état créé) |
 | **Fiche personne** | résidence actuelle + carte ; **historique des actes** (actes où elle est concernée) ; **historique des demandes** (actes dont elle est demandeur) ; **historique des logements** (`RESIDENCE` par `DATE_DEBUT` décroissante) ; famille : conjoint actuel (mariage ouvert) et enfants (`ID_PERE` / `ID_MERE`) |
 | Carte | §6 |
@@ -323,14 +334,14 @@ le CIN ; l'historique de B affiche le CIN mais aucune demande ; l'acte de B indi
 
 ## 8. Données de démonstration et recette
 
-**Référence à insérer :** 2 lignes dans `SEXE` ; 9 lignes dans `TYPE_ACTE` (prix de démonstration ; durée de validité
-du CIN, par exemple 120 mois, à titre de démonstration).
+**Référence à insérer :** 2 lignes dans `SEXE` ; 10 lignes dans `TYPE_ACTE`, dont `AUTRE` (prix de démonstration ;
+durée de validité du CIN, par exemple 120 mois, à titre de démonstration).
 
 **Jeu de test minimal :** 2 communes, 4 fokontany, 6 logements, une dizaine de personnes (un couple avec enfants,
 une personne seule, une personne qui viendra de l'extérieur).
 
 **Scénarios à faire passer** (chacun doit réussir ou être refusé comme indiqué) :
-1. Naissance d'un enfant → résidence ouverte au logement de la mère.
+1. Naissance d'un enfant → résidence ouverte au logement du père (à défaut de la mère, sinon du logement actuel du nouveau-né).
 2. Décès d'un époux → personne marquée décédée, mariage terminé, absence de la vue de résidence actuelle.
 3. Mariage avec un époux extérieur → 1 personne, 2 actes, 1 mariage et 1 résidence après visa.
 4. Déménagement de toute une famille, puis d'un seul enfant → l'historique des logements s'enrichit.
@@ -345,6 +356,12 @@ une personne seule, une personne qui viendra de l'extérieur).
 13. Deux légalisations du même acte → **acceptées**, statut affiché avec `×2`.
 14. Suppression d'un acte déjà visé ou utilisé comme cible → **refusée**.
 15. Retrait d'une opération de `OperationActe` alors qu'elle reste en base → le démarrage échoue.
+16. Acte de type `AUTRE` → création et visa acceptés sans effet métier générique.
+17. Naissance avec père et mère et logement vide → le logement est déduit de la résidence du père ; la case de
+    création directe depuis la fiche personne crée l'acte dans la même transaction, et la résidence initiale
+    choisie ne produit aucun certificat de résidence.
+18. Divorce avec commune vide → la commune est déduite de l'historique de résidence ; une personne non mariée est
+    signalée en rouge et refusée.
 
 ---
 

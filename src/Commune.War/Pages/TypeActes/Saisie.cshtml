@@ -37,6 +37,8 @@
 
     List<TypeActeChamp> champs = new();
     string operationSelectionnee = request.GetValueOrDefault("operation");
+    if (!modification && string.IsNullOrWhiteSpace(operationSelectionnee))
+        operationSelectionnee = ConstanteCommune.Operation(OperationActe.AUTRE);
     if (modification && !string.IsNullOrWhiteSpace(idType))
     {
         using DbConnection connection = new UtilDB().GetConn();

@@ -10,7 +10,7 @@ INSERT INTO SEXE (id, libelle) VALUES ('SEX_M', 'Masculin');
 INSERT INTO SEXE (id, libelle) VALUES ('SEX_F', 'Feminin');
 
 -- ----------------------------------------------------------------------------
--- 2. TYPE_ACTE (9 codes stables)
+-- 2. TYPE_ACTE (10 codes stables)
 -- ----------------------------------------------------------------------------
 INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('NAISSANCE',     'Acte de naissance',           5000, NULL, 'NAISSANCE',     1, 1,    NULL, 0);
 INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('DECES',         'Acte de deces',               5000, NULL, 'DECES',         1, 1,    NULL, 0);
@@ -21,6 +21,7 @@ INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin
 INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('LEGALISATION',  'Legalisation',                3000, NULL, 'LEGALISATION',  1, NULL, NULL, 1);
 INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('DEMENAGEMENT',  'Acte de demenagement',        5000, NULL, 'DEMENAGEMENT',  1, NULL, NULL, 0);
 INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('CIN',           'Carte d''identite nationale', 10000, 120, 'CIN',            1, 1,    18,   0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('AUTRE',         'Autre acte',                   0, NULL, 'AUTRE',          1, NULL, NULL, 0);
 
 -- ----------------------------------------------------------------------------
 -- 2 bis. TYPE_ACTE_CHAMP (11 champs spécifiques)

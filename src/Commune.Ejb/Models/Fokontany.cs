@@ -20,6 +20,44 @@ public sealed class Fokontany : ClassMAPTable
         id = makePK(connection);
     }
 
+    public override void controler(DbConnection connection)
+    {
+        Valider(connection);
+    }
+
+    public override void controlerUpdate(DbConnection connection)
+    {
+        if (GetBrut(connection, id) == null)
+            throw new InvalidOperationException("Fokontany introuvable.");
+        Valider(connection);
+    }
+
+    public override int updateObject(string u, DbConnection c)
+    {
+        controlerUpdate(c);
+        setMode("modif");
+        return updateToTableWithHisto(u, c);
+    }
+
+    private void Valider(DbConnection connection)
+    {
+        id = string.IsNullOrWhiteSpace(id) ? null : id.Trim();
+        idcommune = string.IsNullOrWhiteSpace(idcommune) ? null : idcommune.Trim();
+        nom = nom?.Trim();
+        if (string.IsNullOrWhiteSpace(nom))
+            throw new InvalidOperationException("Le nom du fokontany est obligatoire.");
+        if (string.IsNullOrWhiteSpace(idcommune)
+            || Convert.ToInt32(Data.Db.Scalar(connection,
+                "SELECT COUNT(*) FROM commune WHERE id = ?", idcommune) ?? 0) == 0)
+            throw new InvalidOperationException("La commune du fokontany est obligatoire et doit exister.");
+    }
+
+    private static Fokontany GetBrut(DbConnection connection, string id)
+    {
+        return Data.Db.QueryFirst<Fokontany>(connection,
+            "SELECT id, idcommune, nom FROM fokontany WHERE id = ?", id);
+    }
+
     public override void controlerDelete(DbConnection connection)
     {
         int references = Convert.ToInt32(Data.Db.Scalar(connection,

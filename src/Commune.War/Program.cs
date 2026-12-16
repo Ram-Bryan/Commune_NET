@@ -120,24 +120,43 @@ app.MapGet("/personnes/famille-liee", (HttpRequest request) =>
     using var connection = new UtilDB().GetConn();
     PersonneLib personne = Personne.GetLib(connection, idPersonne);
     if (personne == null) return Results.NotFound();
-    var membres = string.IsNullOrWhiteSpace(personne.idlogement)
-        ? new List<object>()
-        : Personne.Famille(connection, idPersonne)
-            .Where(membre => !membre.datedeces.HasValue && membre.idlogement == personne.idlogement)
-            .GroupBy(membre => membre.idmembre, StringComparer.OrdinalIgnoreCase)
-            .Select(groupe => groupe.First())
-            .Select(membre => new
-            {
-                id = membre.idmembre,
-                nomcomplet = membre.membrelib,
-                lien = membre.lien
-            })
-            .Cast<object>()
-            .ToList();
+    List<object> membres = new();
+    if (!string.IsNullOrWhiteSpace(personne.idlogement))
+    {
+        HashSet<string> vus = new(StringComparer.OrdinalIgnoreCase) { idPersonne };
+        void AjouterMembre(string idMembre, string lien)
+        {
+            if (string.IsNullOrWhiteSpace(idMembre) || !vus.Add(idMembre)) return;
+            PersonneLib membre = Personne.GetLib(connection, idMembre);
+            if (membre == null || membre.datedeces.HasValue
+                || !string.Equals(membre.idlogement, personne.idlogement, StringComparison.OrdinalIgnoreCase))
+                return;
+            membres.Add(new { id = membre.id, nomcomplet = membre.nomcomplet, lien });
+        }
+
+        // Famille directe uniquement : conjoint (mariage ouvert), enfants et
+        // parents, tous vivants et résidant dans le même logement.
+        foreach (Mariage mariage in Db.Query<Mariage>(connection,
+            "SELECT id, idconjoint1, idconjoint2, datedebut, idactedebut, idactefin FROM mariage " +
+            "WHERE idactefin IS NULL AND (idconjoint1 = ? OR idconjoint2 = ?)", idPersonne, idPersonne))
+        {
+            AjouterMembre(mariage.idconjoint1 == idPersonne ? mariage.idconjoint2 : mariage.idconjoint1, "CONJOINT");
+        }
+        foreach (Personne enfant in Db.Query<Personne>(connection,
+            "SELECT id, nom, prenom, idsexe, datenaissance, lieunaissance, idpere, idmere, datedeces " +
+            "FROM personne WHERE idpere = ? OR idmere = ?", idPersonne, idPersonne))
+        {
+            AjouterMembre(enfant.id, "ENFANT");
+        }
+        Personne brute = Personne.Get(connection, idPersonne);
+        AjouterMembre(brute?.idpere, "PERE");
+        AjouterMembre(brute?.idmere, "MERE");
+    }
     return Results.Json(new
     {
         idlogement = personne.idlogement,
         idcommune = personne.idcommune,
+        datedeces = personne.datedeces?.ToString("yyyy-MM-dd"),
         membres
     });
 }).RequireAuthorization();
@@ -155,7 +174,10 @@ app.MapGet("/personnes/residence-actuelle", (HttpRequest request) =>
         logementlib = personne.logementlib,
         idcommune = personne.idcommune,
         communelib = personne.communelib,
-        datedeces = personne.datedeces
+        datedeces = personne.datedeces,
+        datenaissance = personne.datenaissance?.ToString("yyyy-MM-dd"),
+        idpere = personne.idpere,
+        idmere = personne.idmere
     });
 }).RequireAuthorization();
 
@@ -164,12 +186,22 @@ app.MapGet("/personnes/conjoint", (HttpRequest request) =>
     string idPersonne = request.Query["idPersonne"].ToString();
     if (string.IsNullOrWhiteSpace(idPersonne)) return Results.BadRequest();
     using var connection = new UtilDB().GetConn();
-    FamilleLib conjoint = Personne.Famille(connection, idPersonne)
-        .FirstOrDefault(membre => string.Equals(membre.lien, "CONJOINT", StringComparison.OrdinalIgnoreCase)
-            && !membre.datedeces.HasValue);
-    return Results.Json(conjoint == null
-        ? new { id = (string)null, nomcomplet = (string)null }
-        : new { id = conjoint.idmembre, nomcomplet = conjoint.membrelib });
+    Personne personne = Personne.Get(connection, idPersonne);
+    if (personne == null) return Results.NotFound();
+    Mariage mariage = Db.QueryFirst<Mariage>(connection,
+        "SELECT id, idconjoint1, idconjoint2, datedebut, idactedebut, idactefin FROM mariage " +
+        "WHERE idactefin IS NULL AND (idconjoint1 = ? OR idconjoint2 = ?)", idPersonne, idPersonne);
+    if (mariage == null)
+        return Results.Json(new { id = (string)null, nomcomplet = (string)null, marie = false, conjointId = (string)null });
+    string conjointId = mariage.idconjoint1 == idPersonne ? mariage.idconjoint2 : mariage.idconjoint1;
+    PersonneLib conjoint = Personne.GetLib(connection, conjointId);
+    return Results.Json(new
+    {
+        id = conjointId,
+        nomcomplet = conjoint?.nomcomplet,
+        marie = true,
+        conjointId
+    });
 }).RequireAuthorization();
 
 app.MapGet("/personnes/relations-mariage", (HttpRequest request) =>

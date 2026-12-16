@@ -19,6 +19,39 @@ public sealed class Commune : ClassMAPTable
         id = makePK(connection);
     }
 
+    public override void controler(DbConnection connection)
+    {
+        Valider();
+    }
+
+    public override void controlerUpdate(DbConnection connection)
+    {
+        if (GetBrut(connection, id) == null)
+            throw new InvalidOperationException("Commune introuvable.");
+        Valider();
+    }
+
+    public override int updateObject(string u, DbConnection c)
+    {
+        controlerUpdate(c);
+        setMode("modif");
+        return updateToTableWithHisto(u, c);
+    }
+
+    private void Valider()
+    {
+        id = string.IsNullOrWhiteSpace(id) ? null : id.Trim();
+        nom = nom?.Trim();
+        if (string.IsNullOrWhiteSpace(nom))
+            throw new InvalidOperationException("Le nom de la commune est obligatoire.");
+    }
+
+    private static Commune GetBrut(DbConnection connection, string id)
+    {
+        return Data.Db.QueryFirst<Commune>(connection,
+            "SELECT id, nom FROM commune WHERE id = ?", id);
+    }
+
     public override void controlerDelete(DbConnection connection)
     {
         int references = Convert.ToInt32(Data.Db.Scalar(connection,

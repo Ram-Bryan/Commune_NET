@@ -28,6 +28,10 @@
     int nombreLignes = 1;
     string resumePersonnes = "Personnes concernées";
     OperationActe? operationActe = null;
+    int ageMinimumMariage = ConstanteCommune.AgeMinimumMariage;
+    List<PersonneLib> personnesNaissance = new();
+    string idPereSelectionne = null;
+    string idMereSelectionne = null;
 
     string LibelleChamp(TypeActeChamp champ) => TypeActeChamp.Libelle(champ.nomchamp)
         + (champ.EstObligatoire ? " *" : " (facultatif)");
@@ -75,6 +79,7 @@
                 type = configuration.id;
                 champsConfigures = configuration.Champs(connection);
                 operationActe = ConstanteCommune.ParseOperation(configuration.operation);
+                ageMinimumMariage = Math.Max(ConstanteCommune.AgeMinimumMariage, configuration.ageminimum ?? 0);
                 resumePersonnes = configuration.personnesmax.HasValue
                     ? configuration.personnesmin + " à " + configuration.personnesmax.Value + " personne(s) concernée(s)"
                     : configuration.personnesmin + " personne(s) concernée(s) au minimum";
@@ -241,15 +246,16 @@
                     var champ = pi.getFormu().getChamp("idacteprecedent");
                     champ?.setLibelle(LibelleChamp(configChamp));
                     champ?.setObligatoire(configChamp.EstObligatoire);
-                    if (champ is Liste liste)
+                    if (champ is Liste liste && operationActe.HasValue)
                     {
-                        liste.setApresW(" AND idtypeacte = '" + configuration.id.Replace("'", "''")
-                            + "' AND etat = " + ApjCore.Constante.ConstanteEtat.getEtatValider());
+                        liste.setApresW(" AND etat = " + ApjCore.Constante.ConstanteEtat.getEtatValider()
+                            + " AND idtypeacte IN (SELECT id FROM type_acte WHERE operation = '"
+                            + ConstanteCommune.Operation(operationActe.Value).Replace("'", "''") + "')");
                     }
                     string idPersonne = Request.Query["idpersonne"].ToString();
                     if (!modification && string.IsNullOrWhiteSpace(champ?.getValeur())
-                        && !string.IsNullOrWhiteSpace(idPersonne))
-                        champ?.setDefaut(Acte.DernierActeTypeVise(connection, idPersonne, configuration.id));
+                        && !string.IsNullOrWhiteSpace(idPersonne) && operationActe.HasValue)
+                        champ?.setDefaut(Acte.DernierActeOperationVisePublic(connection, idPersonne, operationActe.Value));
                 }
 
                 if (utiliseCible)
@@ -276,6 +282,25 @@
                     champ?.setLibelle(LibelleChamp(configChamp));
                     champ?.setObligatoire(configChamp.EstObligatoire);
                     champ?.setAutre("placeholder='Désignation si aucun acte cible'");
+                }
+
+                if (operationActe == OperationActe.NAISSANCE)
+                {
+                    personnesNaissance = Personne.Liste(connection)
+                        .Where(personne => !personne.datedeces.HasValue)
+                        .ToList();
+                    string idBebe = modification && personnesExistantes.Count > 0
+                        ? personnesExistantes[0].idpersonne
+                        : requestPage.GetValueOrDefault("idpersonne_0");
+                    Personne bebe = string.IsNullOrWhiteSpace(idBebe)
+                        ? null
+                        : Personne.Get(connection, idBebe);
+                    idPereSelectionne = Request.Query["idpere"].ToString();
+                    idMereSelectionne = Request.Query["idmere"].ToString();
+                    if (string.IsNullOrWhiteSpace(idPereSelectionne))
+                        idPereSelectionne = bebe?.idpere;
+                    if (string.IsNullOrWhiteSpace(idMereSelectionne))
+                        idMereSelectionne = bebe?.idmere;
                 }
 
                 pi.preparerDataFormu();
@@ -337,7 +362,10 @@ else
         }
     </section>
 
-    <form class="form-shell saisie-acte" id="formulaire-acte" method="post" action="/apresMultiple.cshtml">
+    <form class="form-shell saisie-acte" id="formulaire-acte" method="post" action="/apresMultiple.cshtml"
+          data-operation="@(operationActe?.ToString() ?? string.Empty)"
+          data-age-minimum-mariage="@ageMinimumMariage"
+          data-modification="@(modification ? "true" : "false")">
         <input name="acte" type="hidden" value="@(modification ? "updateinsert" : "insert")" />
         <input name="bute" type="hidden" value="@(modification ? "/actes/fiche" : "/actes")" />
         @if (modification)
@@ -387,6 +415,7 @@ else
             <div class="saisie-actions-secondaires">
                 <button class="bouton bouton--discret" type="button" id="ajouter-personne-ligne">+ Ajouter une personne</button>
             </div>
+            <div class="notice notice-error saisie-alertes" id="alertes-acte" role="alert" hidden></div>
         </section>
 
         <section class="saisie-section">
@@ -402,11 +431,44 @@ else
             </div>
         </section>
 
-        @if (champsConfigures.Count > 0)
+        @if (operationActe == OperationActe.NAISSANCE)
         {
             <section class="saisie-section">
                 <div class="saisie-section__entete">
                     <span class="personne-numero">4</span>
+                    <h2>Parents du nouveau-né</h2>
+                </div>
+                <div class="saisie-grille">
+                    <div class="mb-3">
+                        <label class="form-label" for="idpere">Père</label>
+                        <select class="form-control" id="idpere" name="idpere">
+                            <option value=""></option>
+                            @foreach (PersonneLib parent in personnesNaissance)
+                            {
+                                <option value="@parent.id" selected="@(string.Equals(idPereSelectionne, parent.id, StringComparison.OrdinalIgnoreCase))">@parent.nomcomplet</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="idmere">Mère</label>
+                        <select class="form-control" id="idmere" name="idmere">
+                            <option value=""></option>
+                            @foreach (PersonneLib parent in personnesNaissance)
+                            {
+                                <option value="@parent.id" selected="@(string.Equals(idMereSelectionne, parent.id, StringComparison.OrdinalIgnoreCase))">@parent.nomcomplet</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <p class="aide">Le logement de l'acte est déduit de la résidence du père, puis de la mère, lorsque le champ logement reste vide.</p>
+            </section>
+        }
+
+        @if (champsConfigures.Count > 0)
+        {
+            <section class="saisie-section">
+                <div class="saisie-section__entete">
+                    <span class="personne-numero">@(operationActe == OperationActe.NAISSANCE ? 5 : 4)</span>
                     <h2>Informations spécifiques</h2>
                 </div>
                 @if (operationActe == OperationActe.DECES)
@@ -441,16 +503,63 @@ else
 
     <script>
         (function () {
-            var lignes = document.getElementById('lignes-personnes');
+            var conteneur = document.getElementById('lignes-personnes');
             var addButton = document.getElementById('ajouter-personne-ligne');
             var nombreLigne = document.getElementById('nombreLigne');
             var formulaire = document.getElementById('formulaire-acte');
-            if (!lignes || !addButton || !formulaire) return;
+            var alertes = document.getElementById('alertes-acte');
+            if (!conteneur || !addButton || !formulaire) return;
+
+            var operation = formulaire.dataset.operation || '';
+            var ageMinimumMariage = parseInt(formulaire.dataset.ageMinimumMariage || '18', 10);
+            var modification = formulaire.dataset.modification === 'true';
+            var cacheConjoint = {};
+            var cacheResidence = {};
+
+            function chargerJson(url) {
+                return fetch(url, { headers: { Accept: 'application/json' } })
+                    .then(function (reponse) {
+                        if (!reponse.ok) throw new Error('Indisponible');
+                        return reponse.json();
+                    });
+            }
+
+            function chargerConjoint(id) {
+                if (!cacheConjoint[id])
+                    cacheConjoint[id] = chargerJson('/personnes/conjoint?idPersonne=' + encodeURIComponent(id))
+                        .catch(function () { return { id: null, nomcomplet: null, marie: false }; });
+                return cacheConjoint[id];
+            }
+
+            function chargerResidence(id) {
+                if (!cacheResidence[id])
+                    cacheResidence[id] = chargerJson('/personnes/residence-actuelle?idPersonne=' + encodeURIComponent(id))
+                        .catch(function () { return {}; });
+                return cacheResidence[id];
+            }
+
+            function lignes() {
+                return Array.from(conteneur.querySelectorAll('[data-ligne-personne]'));
+            }
+
+            function selectDe(row) {
+                return row.querySelector('select[name^="idpersonne_"]');
+            }
+
+            function valeur(row) {
+                var select = selectDe(row);
+                return select ? select.value : '';
+            }
+
+            function estSelectionne(id, ignorerRow) {
+                return lignes().some(function (row) {
+                    return row !== ignorerRow && valeur(row) === id;
+                });
+            }
 
             function renumeroter() {
-                var rows = Array.from(lignes.querySelectorAll('[data-ligne-personne]'));
-                rows.forEach(function (row, index) {
-                    var select = row.querySelector('select[name^="idpersonne_"]');
+                lignes().forEach(function (row, index) {
+                    var select = selectDe(row);
                     if (select) {
                         select.name = 'idpersonne_' + index;
                         select.id = 'idpersonne_' + index;
@@ -460,49 +569,318 @@ else
                     var numero = row.querySelector('[data-numero]');
                     if (numero) numero.textContent = String(index + 1);
                 });
-                if (nombreLigne) nombreLigne.value = String(rows.length);
+                if (nombreLigne) nombreLigne.value = String(lignes().length);
+            }
+
+            function assurerOption(select, id, label) {
+                if (!select) return;
+                var existe = Array.from(select.options).some(function (option) { return option.value === id; });
+                if (!existe) {
+                    var option = document.createElement('option');
+                    option.value = id;
+                    option.textContent = label || id;
+                    select.appendChild(option);
+                }
+            }
+
+            function ajouterLigne(id, label, source) {
+                var modele = lignes()[0];
+                if (!modele) return null;
+                var nouvelle = modele.cloneNode(true);
+                nouvelle.classList.remove('est-invalide', 'est-auto-ajoutee');
+                nouvelle.__messages = [];
+                var select = selectDe(nouvelle);
+                if (!select) return null;
+                select.value = '';
+                assurerOption(select, id, label);
+                select.value = id;
+                if (source) {
+                    nouvelle.classList.add('est-auto-ajoutee');
+                    nouvelle.dataset.autoAjoutee = '1';
+                    nouvelle.dataset.autoSource = source;
+                } else {
+                    delete nouvelle.dataset.autoAjoutee;
+                    delete nouvelle.dataset.autoSource;
+                }
+                conteneur.appendChild(nouvelle);
+                renumeroter();
+                return nouvelle;
+            }
+
+            function retirerAutoAjoutees(source, rowConservee) {
+                lignes().forEach(function (row) {
+                    if (row === rowConservee) return;
+                    if (row.dataset.autoAjoutee === '1' && row.dataset.autoSource === source)
+                        row.remove();
+                });
+                renumeroter();
             }
 
             function synchroniserDemandeur() {
                 var demandeur = document.getElementById('iddemandeur');
                 if (!demandeur || demandeur.value) return;
-                var premiere = lignes.querySelector('select[name="idpersonne_0"]');
+                var premiere = conteneur.querySelector('select[name="idpersonne_0"]');
                 if (premiere && premiere.value) demandeur.value = premiere.value;
             }
 
-            lignes.addEventListener('click', function (event) {
+            function ajouterMessage(row, texte) {
+                if (!row.__messages) row.__messages = [];
+                if (row.__messages.indexOf(texte) < 0) row.__messages.push(texte);
+            }
+
+            function reinitialiserMessages() {
+                lignes().forEach(function (row) {
+                    row.__messages = [];
+                    row.classList.remove('est-invalide');
+                });
+            }
+
+            function afficherAlertes() {
+                var textes = [];
+                lignes().forEach(function (row) {
+                    var messages = row.__messages || [];
+                    if (messages.length) {
+                        row.classList.add('est-invalide');
+                        messages.forEach(function (texte) {
+                            if (textes.indexOf(texte) < 0) textes.push(texte);
+                        });
+                    } else {
+                        row.classList.remove('est-invalide');
+                    }
+                });
+                if (!alertes) return;
+                if (textes.length) {
+                    alertes.hidden = false;
+                    alertes.textContent = textes.join(' ');
+                } else {
+                    alertes.hidden = true;
+                    alertes.textContent = '';
+                }
+            }
+
+            function dateEffective() {
+                var champEvenement = document.getElementById('dateevenement');
+                var champActe = document.getElementById('dateacte');
+                var valeurDate = (champEvenement && champEvenement.value) || (champActe && champActe.value);
+                if (valeurDate) {
+                    var date = new Date(valeurDate + 'T00:00:00');
+                    if (!isNaN(date.getTime())) return date;
+                }
+                return new Date();
+            }
+
+            function calculerAge(dateNaissance, reference) {
+                if (!dateNaissance) return null;
+                var naissance = new Date(dateNaissance + 'T00:00:00');
+                if (isNaN(naissance.getTime())) return null;
+                var age = reference.getFullYear() - naissance.getFullYear();
+                var anniversaire = new Date(reference.getFullYear(), naissance.getMonth(), naissance.getDate());
+                if (reference < anniversaire) age--;
+                return age;
+            }
+
+            async function validerDivorce(rows) {
+                var infos = await Promise.all(rows.map(function (row) { return chargerConjoint(valeur(row)); }));
+                rows.forEach(function (row, index) {
+                    if (!infos[index].marie)
+                        ajouterMessage(row, "Cette personne n'est pas mariée : le divorce est impossible.");
+                });
+                if (rows.length > 2) {
+                    rows.forEach(function (row) { ajouterMessage(row, "Un acte de divorce concerne exactement deux époux."); });
+                } else if (rows.length === 2) {
+                    if (valeur(rows[0]) === valeur(rows[1])) {
+                        rows.forEach(function (row) { ajouterMessage(row, "Les deux époux doivent être deux personnes distinctes."); });
+                    } else if (infos[0].marie && infos[1].marie
+                        && (infos[0].id !== valeur(rows[1]) || infos[1].id !== valeur(rows[0]))) {
+                        rows.forEach(function (row) { ajouterMessage(row, "Aucun mariage ouvert n'existe entre ces deux personnes : le divorce est impossible."); });
+                    }
+                }
+            }
+
+            async function validerMariage(rows) {
+                var infos = await Promise.all(rows.map(function (row) { return chargerConjoint(valeur(row)); }));
+                var residences = await Promise.all(rows.map(function (row) { return chargerResidence(valeur(row)); }));
+                var reference = dateEffective();
+                rows.forEach(function (row, index) {
+                    var residence = residences[index] || {};
+                    if (residence.datedeces)
+                        ajouterMessage(row, "La personne est décédée : le mariage est impossible.");
+                    if (infos[index].marie)
+                        ajouterMessage(row, "Cette personne a déjà un mariage ouvert.");
+                    var age = calculerAge(residence.datenaissance, reference);
+                    if (age !== null && age < ageMinimumMariage)
+                        ajouterMessage(row, "L'âge minimum du mariage est de " + ageMinimumMariage + " ans.");
+                });
+                if (rows.length > 2) {
+                    rows.forEach(function (row) { ajouterMessage(row, "Un acte de mariage concerne exactement deux époux."); });
+                } else if (rows.length === 2) {
+                    if (valeur(rows[0]) === valeur(rows[1])) {
+                        rows.forEach(function (row) { ajouterMessage(row, "Les deux époux doivent être deux personnes distinctes."); });
+                    } else {
+                        var relation = await chargerJson('/personnes/relations-mariage?operation=MARIAGE&reference='
+                            + encodeURIComponent(valeur(rows[0])) + '&candidate=' + encodeURIComponent(valeur(rows[1])))
+                            .catch(function () { return {}; });
+                        if (relation.parentEnfant)
+                            rows.forEach(function (row) { ajouterMessage(row, "Un parent et son enfant ne peuvent pas se marier."); });
+                    }
+                    var champCommune = document.getElementById('idcommune');
+                    var commune = champCommune ? champCommune.value : '';
+                    if (commune && !residences.some(function (residence) { return residence.idcommune === commune; }))
+                        rows.forEach(function (row) { ajouterMessage(row, "Au moins un des époux doit résider dans la commune de l'acte."); });
+                }
+            }
+
+            async function validerDemenagement(rows) {
+                var residences = await Promise.all(rows.map(function (row) { return chargerResidence(valeur(row)); }));
+                rows.forEach(function (row, index) {
+                    if (residences[index].datedeces)
+                        ajouterMessage(row, "Cette personne est décédée : le déménagement est impossible.");
+                });
+            }
+
+            async function validerNaissance(rows) {
+                if (rows.length > 1)
+                    rows.forEach(function (row) { ajouterMessage(row, "Ce type d'acte concerne exactement une personne."); });
+                var residences = await Promise.all(rows.map(function (row) { return chargerResidence(valeur(row)); }));
+                rows.forEach(function (row, index) {
+                    if (residences[index].datedeces)
+                        ajouterMessage(row, "La personne est décédée : aucun nouvel acte ne peut la concerner.");
+                });
+            }
+
+            async function validerPersonnesGeneriques(rows) {
+                if (operation === 'CERTIFICATION' || operation === 'LEGALISATION') return;
+                var residences = await Promise.all(rows.map(function (row) { return chargerResidence(valeur(row)); }));
+                rows.forEach(function (row, index) {
+                    if (residences[index].datedeces)
+                        ajouterMessage(row, "La personne est décédée : aucun nouvel acte ne peut la concerner.");
+                });
+            }
+
+            async function validerOperation() {
+                reinitialiserMessages();
+                var rows = lignes().filter(function (row) { return valeur(row); });
+                if (operation === 'DIVORCE') await validerDivorce(rows);
+                else if (operation === 'MARIAGE') await validerMariage(rows);
+                else if (operation === 'DEMENAGEMENT') await validerDemenagement(rows);
+                else if (operation === 'NAISSANCE') await validerNaissance(rows);
+                else await validerPersonnesGeneriques(rows);
+                afficherAlertes();
+            }
+
+            async function traiterSelection(row, ajouter) {
+                var id = valeur(row);
+                if (!id) {
+                    await validerOperation();
+                    return;
+                }
+                if (operation === 'DIVORCE') {
+                    var conjoint = await chargerConjoint(id);
+                    if (ajouter && conjoint.marie && conjoint.id && !estSelectionne(conjoint.id, row))
+                        ajouterLigne(conjoint.id, conjoint.nomcomplet, id);
+                    await validerOperation();
+                } else if (operation === 'MARIAGE') {
+                    var conjointMariage = await chargerConjoint(id);
+                    if (ajouter && conjointMariage.marie && conjointMariage.id && !estSelectionne(conjointMariage.id, row))
+                        ajouterLigne(conjointMariage.id, conjointMariage.nomcomplet, id);
+                    await validerOperation();
+                } else if (operation === 'DEMENAGEMENT') {
+                    if (ajouter) {
+                        var famille = await chargerJson('/personnes/famille-liee?idPersonne=' + encodeURIComponent(id))
+                            .catch(function () { return { membres: [] }; });
+                        if (!famille.datedeces) {
+                            (famille.membres || []).forEach(function (membre) {
+                                if (!estSelectionne(membre.id, row))
+                                    ajouterLigne(membre.id, membre.nomcomplet, id);
+                            });
+                        }
+                    }
+                    await validerOperation();
+                } else if (operation === 'NAISSANCE') {
+                    if (ajouter) {
+                        var residence = await chargerResidence(id);
+                        var pere = document.getElementById('idpere');
+                        var mere = document.getElementById('idmere');
+                        if (pere && residence.idpere) {
+                            assurerOption(pere, residence.idpere, residence.idpere);
+                            pere.value = residence.idpere;
+                        }
+                        if (mere && residence.idmere) {
+                            assurerOption(mere, residence.idmere, residence.idmere);
+                            mere.value = residence.idmere;
+                        }
+                    }
+                    await validerOperation();
+                } else {
+                    await validerOperation();
+                }
+            }
+
+            conteneur.addEventListener('click', function (event) {
                 var bouton = event.target.closest('[data-retirer-personne]');
                 if (!bouton) return;
                 var row = bouton.closest('[data-ligne-personne]');
                 if (!row) return;
-                var rows = lignes.querySelectorAll('[data-ligne-personne]');
+                var rows = lignes();
                 if (rows.length > 1) {
                     row.remove();
                 } else {
-                    var select = row.querySelector('select');
+                    var select = selectDe(row);
                     if (select) select.value = '';
+                    row.dataset.derniereValeur = '';
                 }
                 renumeroter();
+                synchroniserDemandeur();
+                validerOperation();
             });
 
-            lignes.addEventListener('change', function (event) {
-                if (event.target && event.target.matches && event.target.matches('select[name^="idpersonne_"]'))
-                    synchroniserDemandeur();
+            conteneur.addEventListener('change', function (event) {
+                if (!event.target || !event.target.matches || !event.target.matches('select[name^="idpersonne_"]')) return;
+                var row = event.target.closest('[data-ligne-personne]');
+                if (!row) return;
+                var ancienne = row.dataset.derniereValeur || '';
+                var nouvelle = event.target.value;
+                if (operation === 'DEMENAGEMENT' && ancienne && ancienne !== nouvelle)
+                    retirerAutoAjoutees(ancienne, row);
+                row.dataset.derniereValeur = nouvelle;
+                if (row.dataset.autoAjoutee === '1') row.dataset.autoSource = nouvelle;
+                synchroniserDemandeur();
+                traiterSelection(row, true);
             });
 
             addButton.addEventListener('click', function () {
-                var modele = lignes.querySelector('[data-ligne-personne]');
+                var modele = lignes()[0];
                 if (!modele) return;
                 var nouvelle = modele.cloneNode(true);
-                var select = nouvelle.querySelector('select');
+                var select = selectDe(nouvelle);
                 if (select) select.value = '';
-                lignes.appendChild(nouvelle);
+                nouvelle.classList.remove('est-invalide');
+                nouvelle.__messages = [];
+                delete nouvelle.dataset.autoAjoutee;
+                delete nouvelle.dataset.autoSource;
+                delete nouvelle.dataset.derniereValeur;
+                conteneur.appendChild(nouvelle);
                 renumeroter();
                 if (select) select.focus();
             });
 
+            var champCommune = document.getElementById('idcommune');
+            if (champCommune) champCommune.addEventListener('change', validerOperation);
+            ['dateacte', 'dateevenement'].forEach(function (idChamp) {
+                var champ = document.getElementById(idChamp);
+                if (champ) champ.addEventListener('change', validerOperation);
+            });
+
             renumeroter();
             synchroniserDemandeur();
+            lignes().forEach(function (row) { row.dataset.derniereValeur = valeur(row); });
+            if (!modification) {
+                lignes().filter(function (row) { return valeur(row); }).forEach(function (row) {
+                    traiterSelection(row, true);
+                });
+            } else {
+                validerOperation();
+            }
         })();
     </script>
 }

@@ -12,6 +12,9 @@ public static class ConstanteCommune
     public const string TypeLegalisation = "LEGALISATION";
     public const string TypeDemenagement = "DEMENAGEMENT";
     public const string TypeCin = "CIN";
+    public const string TypeAutre = "AUTRE";
+    public const int AgeMinimumMariage = 18;
+    public const int AgeMinimumCin = 18;
 
     public static string Operation(OperationActe operation)
     {

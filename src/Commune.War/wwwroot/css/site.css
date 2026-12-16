@@ -1036,6 +1036,13 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--vert); }
 .saisie-personne .form-label { grid-area: label; }
 .saisie-personne select { grid-area: select; }
 .saisie-personne .retirer-personne-ligne { grid-area: retrait; align-self: end; margin-bottom: .15rem; }
+.saisie-personne.est-invalide {
+    border-color: #d58b84;
+    background: var(--rouge-clair);
+    box-shadow: 0 0 0 1px rgba(125, 34, 34, .18);
+}
+.saisie-personne.est-auto-ajoutee { border-style: dashed; }
+.saisie-alertes { margin-top: .75rem; }
 .saisie-actions-secondaires { display: flex; align-items: center; gap: .5rem; }
 .champs-config { display: flex; flex-direction: column; gap: .45rem; }
 .champ-config {

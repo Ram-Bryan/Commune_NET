@@ -10,7 +10,8 @@ public enum OperationActe
     RESIDENCE,
     CERTIFICATION,
     LEGALISATION,
-    CIN
+    CIN,
+    AUTRE
 }
 
 public static class OperationActeRegistry

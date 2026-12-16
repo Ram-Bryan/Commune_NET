@@ -48,6 +48,57 @@ public sealed class Residence : ClassMAPTable
     public string getIdactedebut() => idactedebut;
     public void setIdactedebut(string value) => idactedebut = value;
 
+    /// <summary>
+    /// Effet d'un acte de naissance : la résidence du nouveau-né commence à sa
+    /// date de naissance. Si une résidence initiale (« reprise de données ») a
+    /// déjà été saisie à la même date, elle est rattachée à l'acte ; si elle
+    /// commence après la naissance, la résidence de naissance est insérée
+    /// avant elle, fermée à sa date de début.
+    /// </summary>
+    public static void EnregistrerNaissance(DbConnection connection, string idPersonne, string idLogement,
+        DateTime datedebut, string idActe, string user)
+    {
+        if (string.IsNullOrWhiteSpace(idPersonne) || string.IsNullOrWhiteSpace(idLogement)) return;
+
+        Residence existante = Data.Db.QueryFirst<Residence>(connection,
+            "SELECT id, idpersonne, idlogement, datedebut, datefin, idactedebut FROM residence " +
+            "WHERE idpersonne = ? AND datedebut = ?", idPersonne, datedebut);
+        if (existante != null)
+        {
+            existante.idlogement = idLogement;
+            existante.idactedebut = idActe;
+            existante.setMode("modif");
+            existante.updateToTableWithHisto(user, connection);
+            return;
+        }
+
+        Residence actuelle = Data.Db.QueryFirst<Residence>(connection,
+            "SELECT id, idpersonne, idlogement, datedebut, datefin, idactedebut FROM residence " +
+            "WHERE idpersonne = ? AND datefin IS NULL ORDER BY datedebut DESC, id DESC", idPersonne);
+        if (actuelle?.datedebut != null && actuelle.datedebut.Value > datedebut)
+        {
+            Residence naissance = new()
+            {
+                idpersonne = idPersonne,
+                idlogement = idLogement,
+                datedebut = datedebut,
+                datefin = actuelle.datedebut,
+                idactedebut = idActe
+            };
+            naissance.construirePK(connection);
+            naissance.insertToTableWithHisto(user, connection);
+            return;
+        }
+
+        new Residence
+        {
+            idpersonne = idPersonne,
+            idlogement = idLogement,
+            datedebut = datedebut,
+            idactedebut = idActe
+        }.createObject(user, connection);
+    }
+
     public override ClassMAPTable createObject(string u, DbConnection c)
     {
         controler(c);

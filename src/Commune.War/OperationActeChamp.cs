@@ -37,6 +37,7 @@ public sealed class OperationActeChamp : Champ
         OperationActe.CERTIFICATION => "Certification",
         OperationActe.LEGALISATION => "Légalisation",
         OperationActe.CIN => "Carte d'identité nationale",
+        OperationActe.AUTRE => "Autre (aucun effet générique)",
         _ => ConstanteCommune.Operation(operation)
     };
 }

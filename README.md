@@ -90,11 +90,17 @@ par `data/2-apj.sql` :
 
 - Tableau de bord : recettes entre deux dates et classement des communes.
 - Géographie : création, modification et suppression des communes, fokontany et
-  logements, avec géométrie GeoJSON (CLOB) et coordonnées.
-- Personnes : liste filtrable, saisie, fiche complète (résidence actuelle et
-  carte, historique des actes et demandes, historique des logements, famille).
-- Actes : neuf types payants, création puis visa transactionnel (les effets sur
-  les données ne s'appliquent qu'au visa), fiche et suppression tant que l'acte
-  n'est pas visé. Les règles sont portées par les overrides APJ de `Acte`.
+  logements, avec géométrie GeoJSON (CLOB) validée côté serveur et coordonnées.
+- Types d'acte : CRUD et configuration des champs spécifiques par type dans
+  `TYPE_ACTE_CHAMP` (obligatoires ou facultatifs).
+- Personnes : liste filtrable, saisie (résidence initiale facultative et case
+  « Voulez-vous directement créer son acte de naissance »), fiche complète
+  (résidence actuelle et carte, historique des actes et demandes, historique des
+  logements, famille).
+- Actes : dix types de démonstration payants (dont `AUTRE`, sans effet métier
+  générique), saisie adaptée à l'opération, création puis visa transactionnel
+  (les effets sur les données ne s'appliquent qu'au visa), fiche et suppression
+  tant que l'acte n'est pas visé. Les règles sont portées par les overrides APJ
+  de `Acte`.
 - Carte : communes et fokontany avec surlignage au survol et au clic, tuiles
   OpenStreetMap chargées en ligne avec attribution.

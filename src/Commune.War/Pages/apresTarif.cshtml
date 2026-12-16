@@ -72,6 +72,15 @@
                         Personne.AjouterResidenceInitiale(connection, personne.id,
                             request.GetValueOrDefault("idlogement"), dateDebut,
                             userEJB.getUser().getTuppleID());
+                        if (request.GetValueOrDefault("creeractenaissance") == "1")
+                        {
+                            // Création conjointe de l'acte de naissance dans la même
+                            // transaction : un échec annule aussi la personne et sa
+                            // résidence initiale. L'identifiant renvoyé reste celui
+                            // de la personne pour la redirection vers sa fiche.
+                            Acte.CreerActeNaissance(connection,
+                                userEJB.getUser().getTuppleID(), personne);
+                        }
                     }
                     break;
                 }

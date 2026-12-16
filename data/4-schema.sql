@@ -61,7 +61,7 @@ CREATE TABLE PERSONNE (
 -- ============================================================================
 -- 3. CATALOGUE DES ACTES
 --    TYPE_ACTE.ID = code stable : NAISSANCE, DECES, MARIAGE, DIVORCE,
---    RESIDENCE, CERTIFICATION, LEGALISATION, DEMENAGEMENT, CIN
+--    RESIDENCE, CERTIFICATION, LEGALISATION, DEMENAGEMENT, CIN, AUTRE
 CREATE TABLE TYPE_ACTE (
   id                        VARCHAR2(30)  PRIMARY KEY,
   nom                       VARCHAR2(255) NOT NULL,
@@ -73,7 +73,7 @@ CREATE TABLE TYPE_ACTE (
   ageminimum                NUMBER(3),
   ciblepossible             NUMBER(1)     DEFAULT 0 NOT NULL,
   CONSTRAINT typeacte_operation_ck CHECK (operation IN
-    ('NAISSANCE','DECES','MARIAGE','DIVORCE','RESIDENCE','CERTIFICATION','LEGALISATION','DEMENAGEMENT','CIN')),
+    ('NAISSANCE','DECES','MARIAGE','DIVORCE','RESIDENCE','CERTIFICATION','LEGALISATION','DEMENAGEMENT','CIN','AUTRE')),
   CONSTRAINT typeacte_prix_ck  CHECK (prix >= 0),
   CONSTRAINT typeacte_pers_ck  CHECK (personnesmin >= 1 AND (personnesmax IS NULL OR personnesmax >= personnesmin)),
   CONSTRAINT typeacte_age_ck   CHECK (ageminimum IS NULL OR ageminimum > 0),

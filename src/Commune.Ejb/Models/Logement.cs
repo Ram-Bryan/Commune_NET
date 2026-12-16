@@ -22,6 +22,46 @@ public sealed class Logement : ClassMAPTable
         id = makePK(connection);
     }
 
+    public override void controler(DbConnection connection)
+    {
+        Valider(connection);
+    }
+
+    public override void controlerUpdate(DbConnection connection)
+    {
+        if (GetBrut(connection, id) == null)
+            throw new InvalidOperationException("Logement introuvable.");
+        Valider(connection);
+    }
+
+    public override int updateObject(string u, DbConnection c)
+    {
+        controlerUpdate(c);
+        setMode("modif");
+        return updateToTableWithHisto(u, c);
+    }
+
+    private void Valider(DbConnection connection)
+    {
+        id = string.IsNullOrWhiteSpace(id) ? null : id.Trim();
+        idfokontany = string.IsNullOrWhiteSpace(idfokontany) ? null : idfokontany.Trim();
+        nom = string.IsNullOrWhiteSpace(nom) ? null : nom.Trim();
+        if (string.IsNullOrWhiteSpace(idfokontany)
+            || Convert.ToInt32(Data.Db.Scalar(connection,
+                "SELECT COUNT(*) FROM fokontany WHERE id = ?", idfokontany) ?? 0) == 0)
+            throw new InvalidOperationException("Le fokontany du logement est obligatoire et doit exister.");
+        if (longitude.HasValue && (longitude.Value < -180 || longitude.Value > 180))
+            throw new InvalidOperationException("La longitude doit être comprise entre -180 et 180.");
+        if (latitude.HasValue && (latitude.Value < -90 || latitude.Value > 90))
+            throw new InvalidOperationException("La latitude doit être comprise entre -90 et 90.");
+    }
+
+    private static Logement GetBrut(DbConnection connection, string id)
+    {
+        return Data.Db.QueryFirst<Logement>(connection,
+            "SELECT id, idfokontany, nom, longitude, latitude FROM logement WHERE id = ?", id);
+    }
+
     public override void controlerDelete(DbConnection connection)
     {
         int residences = Convert.ToInt32(Data.Db.Scalar(connection,

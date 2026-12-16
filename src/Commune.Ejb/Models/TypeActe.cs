@@ -134,7 +134,12 @@ public sealed class TypeActe : ClassMAPTable
     public static TypeActe GetOperation(DbConnection connection, string operation)
     {
         string code = ConstanteCommune.Operation(ConstanteCommune.ParseOperation(operation));
-        return Data.Db.QueryFirst<TypeActe>(connection, SqlSelect + " WHERE operation = ?", code);
+        // Plusieurs types peuvent partager une opération. On privilégie le code
+        // stable historique (ex. NAISSANCE) puis l'ordre alphabétique pour un
+        // choix déterministe (ex. création automatique de l'acte de naissance).
+        return Data.Db.QueryFirst<TypeActe>(connection,
+            SqlSelect + " WHERE operation = ? ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, id",
+            code, code);
     }
 
     private const string SqlSelect =

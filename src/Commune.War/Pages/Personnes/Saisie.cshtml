@@ -44,11 +44,26 @@
     }
 
     pi.preparerDataFormu();
-    pi.getFormu().makeHtmlInsertTabIndex();
 }
 <section class="page-heading"><div><h1>@pi.getTitre()</h1></div></section>
 <form class="form-shell" method="post" action="/apresTarif.cshtml">
     <input type="hidden" name="acte" value="insert" /><input type="hidden" name="classe" value="commune.Personne" />
     <input type="hidden" name="bute" value="/personnes/fiche?id={id}" />
     @Html.Raw(pi.getFormu().getHtmlInsert())
+    @if (!modification)
+    {
+        <div class="champ-config" style="margin-top: 1rem;">
+            <label class="champ-config__case" for="creeractenaissance">
+                <input type="checkbox" id="creeractenaissance" name="creeractenaissance" value="1" />
+                <span>
+                    <strong>Voulez-vous directement créer son acte de naissance</strong>
+                    <small>L'acte sera créé en même temps que la personne, avec les parents et la résidence renseignés.</small>
+                </span>
+            </label>
+        </div>
+    }
+    <div class="box-footer">
+        <button type="submit" name="Submit2" class="btn btn-primary">Ajouter</button>
+        <button type="reset" class="btn btn-secondary">Réinitialiser</button>
+    </div>
 </form>

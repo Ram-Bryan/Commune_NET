@@ -4,7 +4,7 @@ using ApjCore.Bean;
 namespace commune;
 
 /// <summary>
-/// ACTE : une seule table pour les neuf types d'actes. ClassMere dont la fille
+/// ACTE : une seule table pour tous les types d'actes. ClassMere dont la fille
 /// ACTE_PERSONNE porte les personnes concernées (cf. docs/projet.md §3).
 /// Toutes les règles métier (création, modification, visa et effets) vivent ici.
 /// </summary>
@@ -28,6 +28,13 @@ public sealed class Acte : ClassMere, IRequestModelCreator
     public string idacteprecedent { get; set; }
     public string idactecible { get; set; }
     public string designation { get; set; }
+
+    /// <summary>Parents saisis depuis la fiche d'acte de naissance (non persistés sur ACTE).</summary>
+    public string idpere { get; set; }
+    public string idmere { get; set; }
+
+    /// <summary>Empêche la relance automatique des documents requis lors d'une création interne.</summary>
+    private bool _creerActesNecessaires = true;
 
     /// <summary>Avertissement non persisté produit au visa (ex. naissance sans logement).</summary>
     public string Avertissement { get; set; }
@@ -85,6 +92,40 @@ public sealed class Acte : ClassMere, IRequestModelCreator
         return nouvelActe;
     }
 
+    /// <summary>
+    /// Crée l'acte de naissance d'une personne qui vient d'être enregistrée,
+    /// dans la transaction courante. Le logement et la commune sont déduits
+    /// par les règles métier de l'acte (parents puis résidence du nouveau-né).
+    /// </summary>
+    public static Acte CreerActeNaissance(DbConnection connection, string user, Personne personne)
+    {
+        if (personne == null || string.IsNullOrWhiteSpace(personne.id))
+            throw new InvalidOperationException("La personne dont l'acte de naissance doit être créé est introuvable.");
+        Personne bebe = Personne.Get(connection, personne.id) ?? personne;
+        TypeActe type = TypeActe.GetOperation(connection, ConstanteCommune.TypeNaissance)
+            ?? throw new InvalidOperationException("Aucun type d'acte de naissance n'est configuré.");
+        string demandeur = !string.IsNullOrWhiteSpace(bebe.idpere)
+            ? bebe.idpere
+            : !string.IsNullOrWhiteSpace(bebe.idmere) ? bebe.idmere : bebe.id;
+        Acte acte = new()
+        {
+            idtypeacte = type.id,
+            iddemandeur = demandeur,
+            dateacte = DateTime.Today,
+            dateevenement = bebe.datenaissance,
+            montant = type.prix
+        };
+        Dictionary<string, string> request = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["idtypeacte"] = type.id
+        };
+        acte.CreateFromRequest(user, connection, request, new ClassMAPTable[]
+        {
+            new ActePersonne { idpersonne = bebe.id }
+        });
+        return acte;
+    }
+
     public ClassMAPTable CreateFromRequest(string user, DbConnection connection,
         IReadOnlyDictionary<string, string> request, ClassMAPTable[] children)
     {
@@ -93,7 +134,9 @@ public sealed class Acte : ClassMere, IRequestModelCreator
             && !string.IsNullOrWhiteSpace(typeSelectionne))
             idtypeacte = typeSelectionne.Trim();
         TypeActe typeActe = RequireType(connection, idtypeacte);
-        if (typeActe.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible))
+        bool cibleConfiguree = TypeActeChamp.PourType(connection, typeActe.id).Any(champ =>
+            string.Equals(champ.nomchamp, "idactecible", StringComparison.OrdinalIgnoreCase));
+        if (typeActe.ciblepossible == 1 && cibleConfiguree && !string.IsNullOrWhiteSpace(idactecible))
             return CreerCertificationOuLegalisation(connection, user, idtypeacte, idactecible, designation);
 
         setFille(children.Cast<ClassFille>().ToArray());
@@ -124,8 +167,11 @@ public sealed class Acte : ClassMere, IRequestModelCreator
         }
 
         ClassMAPTable result = base.createObject(u, c);
-        List<string> ids = FilleIds();
-        CreerActesNecessaires(c, this, ids, u, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        if (_creerActesNecessaires)
+        {
+            List<string> ids = FilleIds();
+            CreerActesNecessaires(c, this, ids, u, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        }
         return result;
     }
 
@@ -134,10 +180,16 @@ public sealed class Acte : ClassMere, IRequestModelCreator
         List<string> ids = NormalizePersonnes(connection, FilleIds());
         TypeActe type = RequireType(connection, idtypeacte);
         idtypeacte = type.id;
+        OperationActe operation = ConstanteCommune.ParseOperation(type.operation);
         List<TypeActeChamp> champs = TypeActeChamp.PourType(connection, type.id);
-        Prepare(connection, type, ids, champs);
-        CheckStructure(type, ids, type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible));
+        // Le montant est figé au tarif courant à la création uniquement.
+        montant = type.prix;
+        Prepare(connection, type, operation, ids, champs);
+        bool cibleUtilisee = type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible);
+        CheckStructure(type, operation, ids, cibleUtilisee && operation is OperationActe.CERTIFICATION or OperationActe.LEGALISATION);
         CheckConditionalFields(connection, this, type);
+        List<Personne> personnes = PersonnesParIds(connection, ids);
+        CheckPreconditions(connection, this, type, operation, personnes, false);
 
         setFille(ids.Select(idPersonne => (ClassFille)new ActePersonne
         {
@@ -158,10 +210,14 @@ public sealed class Acte : ClassMere, IRequestModelCreator
             : NormalizePersonnes(connection, PersonneIds(connection, id));
         TypeActe type = RequireType(connection, idtypeacte);
         idtypeacte = type.id;
+        OperationActe operation = ConstanteCommune.ParseOperation(type.operation);
         List<TypeActeChamp> champs = TypeActeChamp.PourType(connection, type.id);
-        Prepare(connection, type, ids, champs);
-        CheckStructure(type, ids, type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible));
+        Prepare(connection, type, operation, ids, champs);
+        bool cibleUtilisee = type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible);
+        CheckStructure(type, operation, ids, cibleUtilisee && operation is OperationActe.CERTIFICATION or OperationActe.LEGALISATION);
         CheckConditionalFields(connection, this, type);
+        List<Personne> personnes = PersonnesParIds(connection, ids);
+        CheckPreconditions(connection, this, type, operation, personnes, false);
 
         if (RemplacerPersonnes)
         {
@@ -209,6 +265,9 @@ public sealed class Acte : ClassMere, IRequestModelCreator
         Acte stored = GetBrut(c, id) ?? throw new InvalidOperationException("Acte introuvable.");
         if (stored.etat >= ApjCore.Constante.ConstanteEtat.getEtatValider())
             throw new InvalidOperationException("Un acte visé est définitif : il ne peut pas être supprimé.");
+        if (Convert.ToInt32(Data.Db.Scalar(c,
+            "SELECT COUNT(*) FROM acte WHERE idactecible = ? OR idacteprecedent = ?", id, id) ?? 0) > 0)
+            throw new InvalidOperationException("Suppression impossible : cet acte est utilisé comme cible ou acte précédent.");
         Data.Db.Execute(c, "DELETE FROM acte_personne WHERE idacte = ?", id);
     }
 
@@ -229,11 +288,13 @@ public sealed class Acte : ClassMere, IRequestModelCreator
 
         // (2) revérifier toutes les préconditions
         TypeActe type = RequireType(connection, acte.idtypeacte);
+        OperationActe operation = ConstanteCommune.ParseOperation(type.operation);
         List<string> ids = PersonneIds(connection, acte.id);
         List<Personne> personnes = PersonnesBrutes(connection, acte.id);
-        CheckStructure(type, ids, type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(acte.idactecible));
+        bool cibleUtilisee = type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(acte.idactecible);
+        CheckStructure(type, operation, ids, cibleUtilisee && operation is OperationActe.CERTIFICATION or OperationActe.LEGALISATION);
         CheckConditionalFields(connection, acte, type);
-        CheckVisa(connection, acte, type, personnes);
+        CheckPreconditions(connection, acte, type, operation, personnes, true);
 
         // (3) appliquer les effets du type
         AppliquerEffets(connection, acte, type, personnes, user);
@@ -257,15 +318,22 @@ public sealed class Acte : ClassMere, IRequestModelCreator
             {
                 Personne bebe = personnes[0];
                 string idLogement = acte.idlogement;
+                // Le logement de l'acte prime ; sinon on se réfère d'abord au père,
+                // puis à la mère (cf. demande métier naissance).
+                if (string.IsNullOrWhiteSpace(idLogement) && !string.IsNullOrWhiteSpace(bebe.idpere))
+                {
+                    ResidenceActuelle pere = ResidenceActuelle(connection, bebe.idpere);
+                    idLogement = pere?.idlogement;
+                }
                 if (string.IsNullOrWhiteSpace(idLogement) && !string.IsNullOrWhiteSpace(bebe.idmere))
                 {
                     ResidenceActuelle mere = ResidenceActuelle(connection, bebe.idmere);
                     idLogement = mere?.idlogement;
                 }
-                if (string.IsNullOrWhiteSpace(idLogement) && !string.IsNullOrWhiteSpace(bebe.idpere))
+                if (string.IsNullOrWhiteSpace(idLogement))
                 {
-                    ResidenceActuelle pere = ResidenceActuelle(connection, bebe.idpere);
-                    idLogement = pere?.idlogement;
+                    ResidenceActuelle bebeResidence = ResidenceActuelle(connection, bebe.id);
+                    idLogement = bebeResidence?.idlogement;
                 }
                 if (string.IsNullOrWhiteSpace(idLogement))
                 {
@@ -273,7 +341,8 @@ public sealed class Acte : ClassMere, IRequestModelCreator
                         + "aucune résidence n'a été créée.";
                     break;
                 }
-                InsertResidence(connection, bebe.id, idLogement, bebe.datenaissance ?? dateEffet, acte.id, user);
+                Residence.EnregistrerNaissance(connection, bebe.id, idLogement,
+                    bebe.datenaissance ?? dateEffet, acte.id, user);
                 break;
             }
             case OperationActe.DECES:
@@ -327,10 +396,10 @@ public sealed class Acte : ClassMere, IRequestModelCreator
     // Contrôles
     // ------------------------------------------------------------------
 
-    private static void CheckVisa(DbConnection connection, Acte acte, TypeActe type, List<Personne> personnes)
+    private static void CheckPreconditions(DbConnection connection, Acte acte, TypeActe type, OperationActe operation,
+        List<Personne> personnes, bool visa)
     {
         DateTime dateEffet = acte.DateEvenementEffective;
-        OperationActe operation = ConstanteCommune.ParseOperation(type.operation);
         // Une certification ou une légalisation ne produit aucun effet métier :
         // elle peut porter sur un acte dont les personnes sont depuis décédées.
         bool sansEffet = operation is OperationActe.CERTIFICATION or OperationActe.LEGALISATION;
@@ -350,7 +419,8 @@ public sealed class Acte : ClassMere, IRequestModelCreator
             case OperationActe.NAISSANCE:
             {
                 Personne bebe = personnes[0];
-                if (ExisteActeEtat(connection, bebe.id, type.id, ApjCore.Constante.ConstanteEtat.getEtatValider(), acte.id))
+                if (ExisteActeOperationEtat(connection, bebe.id, operation,
+                    ApjCore.Constante.ConstanteEtat.getEtatValider(), acte.id))
                     throw new InvalidOperationException("Un acte de naissance visé existe déjà pour cette personne.");
                 ControlerParents(connection, bebe, acte, dateEffet);
                 break;
@@ -374,7 +444,7 @@ public sealed class Acte : ClassMere, IRequestModelCreator
                     throw new InvalidOperationException("Les deux époux doivent être deux personnes distinctes.");
                 if (un.datedeces.HasValue || deux.datedeces.HasValue)
                     throw new InvalidOperationException("Les deux époux doivent être vivants.");
-                int ageMariage = type.ageminimum ?? 0;
+                int ageMariage = Math.Max(ConstanteCommune.AgeMinimumMariage, type.ageminimum ?? 0);
                 if (Age(un, dateEffet) < ageMariage || Age(deux, dateEffet) < ageMariage)
                     throw new InvalidOperationException($"L'âge minimum du mariage est de {ageMariage} ans.");
                 if (MariageOuvert(connection, un.id) != null || MariageOuvert(connection, deux.id) != null)
@@ -390,8 +460,10 @@ public sealed class Acte : ClassMere, IRequestModelCreator
             }
             case OperationActe.DIVORCE:
             {
+                if (personnes[0].id == personnes[1].id)
+                    throw new InvalidOperationException("Les deux époux doivent être deux personnes distinctes.");
                 if (MariageEntre(connection, personnes[0].id, personnes[1].id) == null)
-                    throw new InvalidOperationException("Aucun mariage ouvert n'existe entre ces deux personnes.");
+                    throw new InvalidOperationException("Aucun mariage ouvert n'existe entre ces deux personnes : le divorce est impossible.");
                 break;
             }
             case OperationActe.DEMENAGEMENT:
@@ -418,16 +490,19 @@ public sealed class Acte : ClassMere, IRequestModelCreator
                 Personne titulaire = personnes[0];
                 if (titulaire.datedeces.HasValue)
                     throw new InvalidOperationException("Le titulaire est décédé : aucune CIN possible.");
-                int ageCin = type.ageminimum ?? 0;
+                int ageCin = Math.Max(ConstanteCommune.AgeMinimumCin, type.ageminimum ?? 0);
                 if (Age(titulaire, acte.dateacte ?? DateTime.Today) < ageCin)
                     throw new InvalidOperationException($"L'âge minimum pour une CIN est de {ageCin} ans.");
-                if (ExisteActeEtat(connection, titulaire.id, type.id, ApjCore.Constante.ConstanteEtat.getEtatCreer(), acte.id))
+                if (ExisteActeOperationEtat(connection, titulaire.id, operation,
+                    ApjCore.Constante.ConstanteEtat.getEtatCreer(), acte.id))
                     throw new InvalidOperationException("Une autre demande de CIN est déjà à l'état créé pour cette personne.");
-                string dernierCin = DernierActeTypeVise(connection, titulaire.id, type.id, acte.id);
+                string dernierCin = DernierActeOperationVise(connection, titulaire.id, operation, acte.id);
                 if (dernierCin != null && string.IsNullOrWhiteSpace(acte.idacteprecedent))
                     acte.idacteprecedent = dernierCin;
                 break;
             }
+            case OperationActe.AUTRE:
+                break;
         }
     }
 
@@ -445,6 +520,8 @@ public sealed class Acte : ClassMere, IRequestModelCreator
             Personne pere = Personne.Get(connection, bebe.idpere);
             if (pere == null)
                 throw new InvalidOperationException("Le père indiqué est introuvable.");
+            if (pere.id == bebe.id)
+                throw new InvalidOperationException("Une personne ne peut pas être son propre parent.");
             if (!pere.datenaissance.HasValue)
                 throw new InvalidOperationException("La date de naissance du père est obligatoire.");
             if (pere.datenaissance.Value >= bebe.datenaissance.Value)
@@ -456,6 +533,8 @@ public sealed class Acte : ClassMere, IRequestModelCreator
             Personne mere = Personne.Get(connection, bebe.idmere);
             if (mere == null)
                 throw new InvalidOperationException("La mère indiquée est introuvable.");
+            if (mere.id == bebe.id)
+                throw new InvalidOperationException("Une personne ne peut pas être son propre parent.");
             if (!mere.datenaissance.HasValue)
                 throw new InvalidOperationException("La date de naissance de la mère est obligatoire.");
             if (mere.datenaissance.Value >= bebe.datenaissance.Value)
@@ -538,7 +617,7 @@ public sealed class Acte : ClassMere, IRequestModelCreator
         return vus.Count == ids.Count;
     }
 
-    private void Prepare(DbConnection connection, TypeActe type, List<string> ids,
+    private void Prepare(DbConnection connection, TypeActe type, OperationActe operation, List<string> ids,
         IReadOnlyCollection<TypeActeChamp> champs)
     {
         if (string.IsNullOrWhiteSpace(idlogement)) idlogement = null;
@@ -558,6 +637,26 @@ public sealed class Acte : ClassMere, IRequestModelCreator
         if (!configures.Contains("idactecible")) idactecible = null;
         if (!configures.Contains("designation")) designation = null;
         if (!configures.Contains("dateevenement")) dateevenement = null;
+
+        if (operation == OperationActe.NAISSANCE && ids.Count == 1)
+            AppliquerParentsNaissance(connection, ids[0]);
+
+        if (operation == OperationActe.NAISSANCE && configures.Contains("idlogement")
+            && string.IsNullOrWhiteSpace(idlogement) && ids.Count == 1)
+        {
+            Personne bebe = Personne.Get(connection, ids[0]);
+            if (bebe != null)
+            {
+                string pereLogement = string.IsNullOrWhiteSpace(bebe.idpere)
+                    ? null : ResidenceActuelle(connection, bebe.idpere)?.idlogement;
+                string mereLogement = string.IsNullOrWhiteSpace(bebe.idmere)
+                    ? null : ResidenceActuelle(connection, bebe.idmere)?.idlogement;
+                string bebeLogement = ResidenceActuelle(connection, bebe.id)?.idlogement;
+                idlogement = !string.IsNullOrWhiteSpace(pereLogement)
+                    ? pereLogement
+                    : !string.IsNullOrWhiteSpace(mereLogement) ? mereLogement : bebeLogement;
+            }
+        }
 
         if (type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible))
         {
@@ -579,7 +678,7 @@ public sealed class Acte : ClassMere, IRequestModelCreator
         if (!communeDeCible && string.IsNullOrWhiteSpace(idcommune))
         {
             idcommune = CommuneDeReference(connection, ids)
-                ?? CommuneDePersonne(connection, iddemandeur)
+                ?? CommuneDePersonne(connection, iddemandeur, true)
                 ?? CommuneDuLogement(connection, idlogement);
         }
         if (string.IsNullOrWhiteSpace(idcommune)
@@ -594,26 +693,47 @@ public sealed class Acte : ClassMere, IRequestModelCreator
         if (dateevenement.HasValue && dateevenement > dateacte)
             throw new InvalidOperationException("La date de l'événement ne peut pas être postérieure à la date de l'acte.");
 
-        if (configures.Contains("idacteprecedent") && ids.Count > 0)
+        if ((configures.Contains("idacteprecedent") || operation == OperationActe.CIN) && ids.Count > 0)
         {
             dateexpiration = null;
             if (type.dureevaliditemois.HasValue && type.dureevaliditemois.Value > 0)
                 dateexpiration = dateacte.Value.AddMonths(type.dureevaliditemois.Value);
             if (string.IsNullOrWhiteSpace(idacteprecedent))
-                idacteprecedent = DernierActeTypeVise(connection, ids[0], type.id, id);
+                idacteprecedent = DernierActeOperationVise(connection, ids[0], operation, id);
             if (!string.IsNullOrWhiteSpace(idacteprecedent)
                 && Convert.ToInt32(Data.Db.Scalar(connection,
                     "SELECT COUNT(*) FROM acte a JOIN acte_personne ap ON ap.idacte = a.id " +
-                    "WHERE a.id = ? AND a.idtypeacte = ? AND a.etat = ? AND ap.idpersonne = ?",
-                    idacteprecedent, type.id, ApjCore.Constante.ConstanteEtat.getEtatValider(), ids[0]) ?? 0) == 0)
-                throw new InvalidOperationException("L'acte précédent doit être une CIN visée de la personne concernée.");
+                    "JOIN type_acte t ON t.id = a.idtypeacte " +
+                    "WHERE a.id = ? AND t.operation = ? AND a.etat = ? AND ap.idpersonne = ?",
+                    idacteprecedent, ConstanteCommune.Operation(operation),
+                    ApjCore.Constante.ConstanteEtat.getEtatValider(), ids[0]) ?? 0) == 0)
+                throw new InvalidOperationException("L'acte précédent doit être un acte visé de la personne concernée pour cette opération.");
         }
     }
 
-    private static void CheckStructure(TypeActe type, List<string> ids, bool ignorerMaximum = false)
+    private static void CheckStructure(TypeActe type, OperationActe operation, List<string> ids,
+        bool ignorerMaximum = false)
     {
         if (ids.Count == 0)
             throw new InvalidOperationException("Au moins une personne concernée est obligatoire.");
+
+        // Règles métier d'opération : les bornes du type ne peuvent pas les
+        // contredire (mariage/divorce = 2 époux, actes individuels = 1).
+        if (operation is OperationActe.MARIAGE or OperationActe.DIVORCE)
+        {
+            if (ids.Count != 2)
+                throw new InvalidOperationException(operation == OperationActe.MARIAGE
+                    ? "Un acte de mariage concerne exactement deux époux."
+                    : "Un acte de divorce concerne exactement deux époux.");
+            return;
+        }
+        if (operation is OperationActe.NAISSANCE or OperationActe.DECES
+            or OperationActe.RESIDENCE or OperationActe.CIN)
+        {
+            if (ids.Count != 1)
+                throw new InvalidOperationException("Ce type d'acte concerne exactement une personne.");
+            return;
+        }
 
         // Pour une certification/légalisation, les personnes sont reprises de la
         // cible : PERSONNESMAX ne doit donc pas s'appliquer à ce groupe hérité (§5.8).
@@ -683,7 +803,6 @@ public sealed class Acte : ClassMere, IRequestModelCreator
             TypeActe typeRequis = RequireType(connection, necessaire.idtyperequis);
             Acte enfant = new()
             {
-                id = NextId(connection, "ACT", "getseq_acte"),
                 idtypeacte = necessaire.idtyperequis,
                 idcommune = acte.idcommune,
                 iddemandeur = acte.iddemandeur,
@@ -693,21 +812,18 @@ public sealed class Acte : ClassMere, IRequestModelCreator
                 montant = typeRequis.prix,
                 designation = acte.designation,
                 etat = ApjCore.Constante.ConstanteEtat.getEtatCreer(),
-                iduser = user
+                iduser = user,
+                Avertissement = null
             };
-            enfant.insertToTableWithHisto(user, connection);
-            foreach (string idPersonne in ids)
+            enfant.setFille(ids.Select(idPersonne => (ClassFille)new ActePersonne
             {
-                ActePersonne lien = new()
-                {
-                    id = NextId(connection, "APE", "getseq_acte_personne"),
-                    idacte = enfant.id,
-                    idpersonne = idPersonne,
-                    etat = ApjCore.Constante.ConstanteEtat.getEtatCreer(),
-                    iduser = user
-                };
-                lien.createObject(user, connection);
-            }
+                idpersonne = idPersonne,
+                etat = ApjCore.Constante.ConstanteEtat.getEtatCreer(),
+                iduser = user
+            }).ToArray());
+            enfant._creerActesNecessaires = false;
+            // Passage par le chemin métier normal (contrôler() + insertion mère/filles).
+            enfant.createObject(user, connection);
             CreerActesNecessaires(connection, enfant, ids, user, visited);
         }
     }
@@ -806,6 +922,12 @@ public sealed class Acte : ClassMere, IRequestModelCreator
             parameters.ToArray());
     }
 
+    public static string DernierActeOperationVisePublic(DbConnection connection, string idPersonne,
+        OperationActe operation, string exclude = null)
+    {
+        return DernierActeOperationVise(connection, idPersonne, operation, exclude);
+    }
+
     public static ResidenceActuelle ResidenceActuelle(DbConnection connection, string idPersonne)
     {
         return Data.Db.QueryFirst<ResidenceActuelle>(connection,
@@ -868,13 +990,18 @@ public sealed class Acte : ClassMere, IRequestModelCreator
             idPersonne, idCommune) ?? 0) > 0;
     }
 
-    /// <summary>Commune de la résidence actuelle : logement -> fokontany -> commune.</summary>
-    private static string CommuneDePersonne(DbConnection connection, string idPersonne)
+    /// <summary>Commune de la résidence actuelle (ou dernière connue) : logement -> fokontany -> commune.</summary>
+    private static string CommuneDePersonne(DbConnection connection, string idPersonne, bool historique = false)
     {
         if (string.IsNullOrWhiteSpace(idPersonne)) return null;
-        return Data.Db.Scalar<string>(connection,
+        string commune = Data.Db.Scalar<string>(connection,
             "SELECT f.idcommune FROM residence_actuelle r JOIN logement l ON l.id = r.idlogement " +
             "JOIN fokontany f ON f.id = l.idfokontany WHERE r.idpersonne = ?", idPersonne);
+        if (!string.IsNullOrWhiteSpace(commune) || !historique) return commune;
+        return Data.Db.Scalar<string>(connection,
+            "SELECT idcommune FROM (SELECT f.idcommune FROM residence r JOIN logement l ON l.id = r.idlogement " +
+            "JOIN fokontany f ON f.id = l.idfokontany WHERE r.idpersonne = ? " +
+            "ORDER BY r.datedebut DESC, r.id DESC) WHERE ROWNUM = 1", idPersonne);
     }
 
     private static string CommuneDuLogement(DbConnection connection, string idLogement)
@@ -890,29 +1017,86 @@ public sealed class Acte : ClassMere, IRequestModelCreator
         if (ids == null) return null;
         foreach (string idPersonne in ids)
         {
-            string commune = CommuneDePersonne(connection, idPersonne);
+            string commune = CommuneDePersonne(connection, idPersonne, true);
             if (!string.IsNullOrWhiteSpace(commune)) return commune;
         }
-        // Nouveau-né : la résidence de la mère puis du père fait foi.
+        // Nouveau-né : la résidence du père puis de la mère fait foi.
         foreach (string idPersonne in ids)
         {
             Personne personne = Personne.Get(connection, idPersonne);
             if (personne == null) continue;
-            foreach (string parent in new[] { personne.idmere, personne.idpere })
+            foreach (string parent in new[] { personne.idpere, personne.idmere })
             {
-                string commune = CommuneDePersonne(connection, parent);
+                string commune = CommuneDePersonne(connection, parent, true);
                 if (!string.IsNullOrWhiteSpace(commune)) return commune;
             }
         }
         return null;
     }
 
-    private static bool ExisteActeEtat(DbConnection connection, string idPersonne, string idType, int etat, string exclude)
+    private static bool ExisteActeOperationEtat(DbConnection connection, string idPersonne,
+        OperationActe operation, int etat, string exclude)
     {
+        string exclusion = string.IsNullOrWhiteSpace(exclude) ? string.Empty : " AND a.id <> ?";
+        List<object> parameters = new()
+        {
+            idPersonne,
+            ConstanteCommune.Operation(operation),
+            etat
+        };
+        if (!string.IsNullOrWhiteSpace(exclude)) parameters.Add(exclude);
         return Convert.ToInt32(Data.Db.Scalar(connection,
             "SELECT COUNT(*) FROM acte a JOIN acte_personne ap ON ap.idacte = a.id " +
-            "WHERE ap.idpersonne = ? AND a.idtypeacte = ? AND a.etat = ? AND a.id <> ?",
-            idPersonne, idType, etat, exclude) ?? 0) > 0;
+            "JOIN type_acte t ON t.id = a.idtypeacte " +
+            "WHERE ap.idpersonne = ? AND t.operation = ? AND a.etat = ?" + exclusion,
+            parameters.ToArray()) ?? 0) > 0;
+    }
+
+    private static string DernierActeOperationVise(DbConnection connection, string idPersonne,
+        OperationActe operation, string exclude = null)
+    {
+        string exclusion = string.IsNullOrWhiteSpace(exclude) ? string.Empty : " AND a.id <> ?";
+        List<object> parameters = new()
+        {
+            idPersonne,
+            ConstanteCommune.Operation(operation),
+            ApjCore.Constante.ConstanteEtat.getEtatValider()
+        };
+        if (!string.IsNullOrWhiteSpace(exclude)) parameters.Add(exclude);
+        return Data.Db.Scalar<string>(connection,
+            "SELECT id FROM (SELECT a.id FROM acte a JOIN acte_personne ap ON ap.idacte = a.id " +
+            "JOIN type_acte t ON t.id = a.idtypeacte " +
+            "WHERE ap.idpersonne = ? AND t.operation = ? AND a.etat = ?" + exclusion + " " +
+            "ORDER BY a.dateacte DESC, a.id DESC) WHERE ROWNUM = 1",
+            parameters.ToArray());
+    }
+
+    private static List<Personne> PersonnesParIds(DbConnection connection, List<string> ids)
+    {
+        List<Personne> personnes = new();
+        foreach (string idPersonne in ids)
+        {
+            Personne personne = Personne.Get(connection, idPersonne)
+                ?? throw new InvalidOperationException("Personne concernée introuvable : " + idPersonne);
+            personnes.Add(personne);
+        }
+        return personnes;
+    }
+
+    private void AppliquerParentsNaissance(DbConnection connection, string idBebe)
+    {
+        string pere = string.IsNullOrWhiteSpace(idpere) ? null : idpere.Trim();
+        string mere = string.IsNullOrWhiteSpace(idmere) ? null : idmere.Trim();
+        if (pere == null && mere == null) return;
+        Personne bebe = Personne.Get(connection, idBebe);
+        if (bebe == null) return;
+        if (pere != null) bebe.idpere = pere;
+        if (mere != null) bebe.idmere = mere;
+        if (bebe.idpere == bebe.id) throw new InvalidOperationException("Une personne ne peut pas être son propre parent.");
+        if (bebe.idmere == bebe.id) throw new InvalidOperationException("Une personne ne peut pas être son propre parent.");
+        if (!string.IsNullOrWhiteSpace(bebe.idpere) && bebe.idpere == bebe.idmere)
+            throw new InvalidOperationException("Le père et la mère doivent être deux personnes distinctes.");
+        Personne.Update(connection, bebe, iduser ?? "0");
     }
 
     private static void InsertResidence(DbConnection connection, string idPersonne, string idLogement, DateTime date,
