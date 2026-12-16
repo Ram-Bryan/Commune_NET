@@ -33,9 +33,9 @@
 
     string ResumePour(TypeActe t, OperationActe? op)
     {
-        if (!op.HasValue)
-            return "Type non pris en charge par l'assistant : tous les champs sont affichés. "
-                + "Vérifiez-les avant d'enregistrer.";
+        if (!op.HasValue || !AssistantDisponible(op.Value))
+            return "Mode formulaire complet : aucun assistant n'est défini pour ce type. "
+                + "Tous les champs sont disponibles ; renseignez ceux qui concernent l'acte.";
         return op.Value switch
         {
             OperationActe.NAISSANCE =>
@@ -65,6 +65,11 @@
                 + "Vérifiez-les avant d'enregistrer."
         };
     }
+
+    bool AssistantDisponible(OperationActe operation) => operation is
+        OperationActe.NAISSANCE or OperationActe.DECES or OperationActe.MARIAGE
+        or OperationActe.DIVORCE or OperationActe.DEMENAGEMENT or OperationActe.RESIDENCE
+        or OperationActe.CIN or OperationActe.CERTIFICATION or OperationActe.LEGALISATION;
 
     using (DbConnection connection = new UtilDB().GetConn())
     {
@@ -180,19 +185,20 @@
                 bool connue = true;
                 try { operation = ConstanteCommune.ParseOperation(proposition.operation); }
                 catch { connue = false; }
-                bool avecDate = connue && operation is OperationActe.NAISSANCE or OperationActe.DECES
+                bool avecAssistant = connue && operation.HasValue && AssistantDisponible(operation.Value);
+                bool avecDate = avecAssistant && operation is OperationActe.NAISSANCE or OperationActe.DECES
                     or OperationActe.MARIAGE or OperationActe.DIVORCE or OperationActe.DEMENAGEMENT;
-                bool avecLogement = connue && operation is OperationActe.NAISSANCE or OperationActe.DEMENAGEMENT;
-                bool avecPrecedent = connue && operation == OperationActe.CIN;
-                bool dateObligatoire = connue
-                    && (operation == OperationActe.DECES || proposition.dateevenementobligatoire == 1);
+                bool avecLogement = avecAssistant && operation is OperationActe.NAISSANCE or OperationActe.DEMENAGEMENT;
+                bool avecPrecedent = avecAssistant && operation == OperationActe.CIN;
+                bool dateObligatoire = operation == OperationActe.DECES
+                    || proposition.dateevenementobligatoire == 1;
                 configurations[proposition.id] = new
                 {
                     id = proposition.id,
                     nom = proposition.nom,
                     prix = proposition.prix,
-                    operation = connue && operation.HasValue ? ConstanteCommune.Operation(operation.Value) : null,
-                    generique = !connue,
+                    operation = avecAssistant ? ConstanteCommune.Operation(operation.Value) : null,
+                    generique = !avecAssistant,
                     personnesMin = proposition.personnesmin,
                     personnesMax = proposition.personnesmax,
                     lignesInitiales = Math.Max(1, proposition.lignesinitiales),
@@ -1100,12 +1106,15 @@ else
                     var resumePersonnesEl = document.getElementById('resume-personnes');
                     if (resumePersonnesEl) resumePersonnesEl.textContent = config.resumePersonnes;
                     var resumeChampsEl = document.getElementById('resume-champs');
-                    if (resumeChampsEl) resumeChampsEl.textContent = config.resume;
+                    if (resumeChampsEl) {
+                        resumeChampsEl.textContent = config.resume;
+                        resumeChampsEl.classList.toggle('notice-attention', generique);
+                    }
                 }
 
                 var dateVisible = generique || (config && config.dateEvenement);
                 basculerBloc('bloc-dateevenement', dateVisible);
-                var dateObligatoire = !generique && config && config.dateEvenementObligatoire;
+                var dateObligatoire = config && config.dateEvenementObligatoire;
                 champRequis('dateevenement', dateObligatoire);
                 var libelleDate = generique ? "Date de l'événement"
                     : operation === 'DECES' ? 'Date du décès'
@@ -1119,7 +1128,7 @@ else
 
                 var logementVisible = generique || (config && config.logement);
                 basculerBloc('bloc-logement', logementVisible);
-                var logementObligatoire = !generique && config && config.logementObligatoire;
+                var logementObligatoire = config && config.logementObligatoire;
                 champRequis('idlogement', logementObligatoire);
                 var libelleLogement = generique ? 'Logement'
                     : operation === 'DEMENAGEMENT' ? 'Logement de destination'
@@ -1139,7 +1148,7 @@ else
 
                 var attestationVisible = generique || (config && config.attestation);
                 basculerBloc('bloc-attestation', attestationVisible);
-                champRequis('attestation', !generique && config && config.attestation);
+                champRequis('attestation', config && config.attestation);
 
                 if (montant && !modification && montantAuto && config)
                     montant.value = String(config.prix);

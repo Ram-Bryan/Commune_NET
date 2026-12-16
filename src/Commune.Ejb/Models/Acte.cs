@@ -545,13 +545,18 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
             designation = null;
         }
 
-        if (operation is not (OperationActe.NAISSANCE or OperationActe.DECES or OperationActe.MARIAGE
-            or OperationActe.DIVORCE or OperationActe.DEMENAGEMENT or OperationActe.CERTIFICATION
-            or OperationActe.LEGALISATION))
+        bool operationAvecReglesDeSaisie = operation is OperationActe.NAISSANCE or OperationActe.DECES
+            or OperationActe.MARIAGE or OperationActe.DIVORCE or OperationActe.DEMENAGEMENT
+            or OperationActe.RESIDENCE or OperationActe.CERTIFICATION or OperationActe.LEGALISATION
+            or OperationActe.CIN;
+        if (operationAvecReglesDeSaisie
+            && operation is not (OperationActe.NAISSANCE or OperationActe.DECES or OperationActe.MARIAGE
+                or OperationActe.DIVORCE or OperationActe.DEMENAGEMENT or OperationActe.CERTIFICATION
+                or OperationActe.LEGALISATION))
             dateevenement = null;
-        if (operation is not (OperationActe.NAISSANCE or OperationActe.DEMENAGEMENT))
+        if (operationAvecReglesDeSaisie && operation is not (OperationActe.NAISSANCE or OperationActe.DEMENAGEMENT))
             idlogement = null;
-        if (operation != OperationActe.CIN)
+        if (operationAvecReglesDeSaisie && operation != OperationActe.CIN)
         {
             idacteprecedent = null;
             dateexpiration = null;
