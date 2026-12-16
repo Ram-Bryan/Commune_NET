@@ -1,44 +1,156 @@
 @page "/type-actes/saisie"
+@using System.Data.Common
 @using ApjCore.Affichage
 @using ApjCore.Utilitaire
-@using System.Data.Common
 @using commune
 @{
     var request = Request.Query.ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
-    bool modification = string.Equals(Request.Query["acte"], "update", StringComparison.OrdinalIgnoreCase);
+    string idType = Request.Query["id"].ToString();
+    bool modification = string.Equals(Request.Query["acte"], "update", StringComparison.OrdinalIgnoreCase)
+        && !string.IsNullOrWhiteSpace(idType);
+
     TypeActe type = new();
+    if (!modification)
+    {
+        type.prix = 0;
+        type.personnesmin = 1;
+        type.ciblepossible = 0;
+    }
+
     PageInsert pi = new(type, request);
-    pi.setTitre(string.Equals(Request.Query["acte"], "update", StringComparison.OrdinalIgnoreCase)
-        ? "Modifier un type d'acte" : "Créer un type d'acte");
+    pi.setTitre(modification ? "Modifier un type d'acte" : "Créer un type d'acte");
     pi.getFormu().getChamp("id")?.setLibelle("Code");
     pi.getFormu().getChamp("id")?.setAutre("readonly");
     pi.getFormu().getChamp("nom")?.setLibelle("Nom");
-    pi.getFormu().changerEnChamp(new ApjCore.Affichage.Champ[] { new OperationActeChamp() });
-    pi.getFormu().getChamp("prix")?.setLibelle("Prix");
+    pi.getFormu().changerEnChamp(new ApjCore.Affichage.Champ[]
+    {
+        new OperationActeChamp(),
+        new IndicateurChamp("ciblepossible", "Acte cible autorisé")
+    });
+    pi.getFormu().getChamp("operation")?.setLibelle("Opération métier");
+    pi.getFormu().getChamp("prix")?.setLibelle("Tarif (Ar)");
     pi.getFormu().getChamp("dureevaliditemois")?.setLibelle("Durée de validité (mois, facultative)");
     pi.getFormu().getChamp("personnesmin")?.setLibelle("Nombre minimum de personnes");
     pi.getFormu().getChamp("personnesmax")?.setLibelle("Nombre maximum de personnes (vide = illimité)");
     pi.getFormu().getChamp("ageminimum")?.setLibelle("Âge minimum (facultatif)");
-    pi.getFormu().getChamp("ciblepossible")?.setLibelle("Autorise une cible (0/1)");
+    pi.getFormu().getChamp("ciblepossible")?.setLibelle("Acte cible autorisé");
+
+    List<TypeActeChamp> champs = new();
     string operationSelectionnee = request.GetValueOrDefault("operation");
-    if (modification && request.TryGetValue("id", out string idType))
+    if (modification && !string.IsNullOrWhiteSpace(idType))
     {
         using DbConnection connection = new UtilDB().GetConn();
         operationSelectionnee = TypeActe.Get(connection, idType)?.operation ?? operationSelectionnee;
+        champs = TypeActeChamp.PourType(connection, idType);
     }
+    Dictionary<string, TypeActeChamp> champsParNom = champs
+        .ToDictionary(champ => champ.nomchamp, StringComparer.OrdinalIgnoreCase);
+
     pi.preparerDataFormu();
     pi.getFormu().getChamp("operation")?.setValeur(operationSelectionnee);
     pi.getFormu().makeHtmlInsertTabIndex();
 }
-<section class="page-heading"><div><p class="eyebrow">Références</p><h1>@pi.getTitre()</h1></div></section>
-<form class="form-shell" method="post" action="/apresTarif.cshtml">
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Références</p>
+        <h1>@pi.getTitre()</h1>
+        <p class="aide">Un type d'acte peut être entièrement nouveau : choisissez son opération métier, son tarif et les champs spécifiques à afficher lors de la saisie d'un acte.</p>
+    </div>
+    <a class="button button-quiet" href="/type-actes">Retour</a>
+</section>
+<form class="form-shell" method="post" action="/type-actes/apresSaisie">
     <input type="hidden" name="acte" value="@(modification ? "update" : "insert")" />
-    <input type="hidden" name="classe" value="commune.TypeActe" />
-    <input type="hidden" name="bute" value="/type-actes/fiche?id={id}" />
-    @if (!modification)
-    {
-        <label class="champ">Code <input name="id" maxlength="30" required /></label>
-    }
-    @Html.Raw(pi.getFormu().getHtmlInsert())
-    <div class="form-actions"><button class="bouton bouton--principal" type="submit">Enregistrer</button></div>
+    <input type="hidden" name="champsFournis" value="1" />
+
+    <section class="saisie-section">
+        <div class="saisie-section__entete">
+            <span class="personne-numero">1</span>
+            <h2>Identification</h2>
+        </div>
+        <div class="saisie-grille">
+            @if (modification)
+            {
+                @Html.Raw(pi.getFormu().getChamp("id")?.getHtmlInsert())
+            }
+            else
+            {
+                <div class="mb-3">
+                    <label class="form-label" for="id">Code stable *</label>
+                    <input class="form-control" id="id" name="id" maxlength="30" pattern="[A-Za-z0-9_]+"
+                           placeholder="Ex. NAISSANCE_SPECIALE" required />
+                    <small class="aide">Lettres majuscules, chiffres et tirets bas. Ce code ne changera plus.</small>
+                </div>
+            }
+            @Html.Raw(pi.getFormu().getChamp("nom")?.getHtmlInsert())
+            @Html.Raw(pi.getFormu().getChamp("operation")?.getHtmlInsert())
+            @Html.Raw(pi.getFormu().getChamp("ciblepossible")?.getHtmlInsert())
+        </div>
+        <p class="aide">L'opération métier détermine les effets appliqués au visa. Plusieurs types d'acte peuvent partager la même opération : leur code, leur tarif et leurs champs restent distincts.</p>
+    </section>
+
+    <section class="saisie-section">
+        <div class="saisie-section__entete">
+            <span class="personne-numero">2</span>
+            <h2>Tarif et personnes</h2>
+        </div>
+        <div class="saisie-grille">
+            @Html.Raw(pi.getFormu().getChamp("prix")?.getHtmlInsert())
+            @Html.Raw(pi.getFormu().getChamp("dureevaliditemois")?.getHtmlInsert())
+            @Html.Raw(pi.getFormu().getChamp("personnesmin")?.getHtmlInsert())
+            @Html.Raw(pi.getFormu().getChamp("personnesmax")?.getHtmlInsert())
+            @Html.Raw(pi.getFormu().getChamp("ageminimum")?.getHtmlInsert())
+        </div>
+    </section>
+
+    <section class="saisie-section">
+        <div class="saisie-section__entete">
+            <span class="personne-numero">3</span>
+            <h2>Champs spécifiques</h2>
+        </div>
+        <p class="aide">Cochez les champs à afficher dans la saisie d'un acte de ce type. Un champ coché peut être facultatif ou obligatoire ; un champ non coché est ignoré et effacé côté serveur.</p>
+        <div class="champs-config">
+            @foreach (string nomChamp in TypeActeChamp.ChampsAutorises)
+            {
+                champsParNom.TryGetValue(nomChamp, out TypeActeChamp configuration);
+                bool actif = configuration != null;
+                bool obligatoire = configuration?.obligatoire == 1;
+                <div class="champ-config" data-champ-config>
+                    <label class="champ-config__case" for="champ_@nomChamp">
+                        <input type="checkbox" id="champ_@nomChamp" name="champ_@nomChamp" value="1"
+                               checked="@actif" data-champ-actif />
+                        <span>
+                            <strong>@TypeActeChamp.Libelle(nomChamp)</strong>
+                            <small><code>@nomChamp</code></small>
+                        </span>
+                    </label>
+                    <select class="form-control" name="obligatoire_@nomChamp" data-champ-obligatoire
+                            aria-label="Caractère obligatoire de @TypeActeChamp.Libelle(nomChamp)"
+                            disabled="@(!actif)">
+                        <option value="0" selected="@(!obligatoire)">Facultatif</option>
+                        <option value="1" selected="@obligatoire">Obligatoire</option>
+                    </select>
+                </div>
+            }
+        </div>
+        <p class="aide">Pour un type avec acte cible autorisé, configurez au moins <code>idactecible</code> ou <code>designation</code>. Ces deux champs ne sont utilisables que si « Acte cible autorisé » vaut Oui.</p>
+    </section>
+
+    <div class="form-actions">
+        <a class="bouton bouton--discret" href="@(modification ? "/type-actes/fiche?id=" + Uri.EscapeDataString(idType) : "/type-actes")">Annuler</a>
+        <button class="bouton bouton--principal" type="submit">Enregistrer</button>
+    </div>
 </form>
+<script>
+    (function () {
+        document.querySelectorAll('[data-champ-config]').forEach(function (ligne) {
+            var actif = ligne.querySelector('[data-champ-actif]');
+            var obligation = ligne.querySelector('[data-champ-obligatoire]');
+            if (!actif || !obligation) return;
+            function synchroniser() {
+                obligation.disabled = !actif.checked;
+            }
+            actif.addEventListener('change', synchroniser);
+            synchroniser();
+        });
+    })();
+</script>

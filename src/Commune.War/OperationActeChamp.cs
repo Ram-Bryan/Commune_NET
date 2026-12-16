@@ -21,8 +21,22 @@ public sealed class OperationActeChamp : Champ
             string code = ConstanteCommune.Operation(operation);
             html.Append("<option value='").Append(WebUtility.HtmlEncode(code)).Append("'");
             if (string.Equals(getValeur(), code, StringComparison.OrdinalIgnoreCase)) html.Append(" selected");
-            html.Append('>').Append(WebUtility.HtmlEncode(code)).Append("</option>");
+            html.Append('>').Append(WebUtility.HtmlEncode(LibelleOperation(operation))).Append("</option>");
         }
         return html.Append("</select></div>").ToString();
     }
+
+    private static string LibelleOperation(OperationActe operation) => operation switch
+    {
+        OperationActe.NAISSANCE => "Naissance",
+        OperationActe.DECES => "Décès",
+        OperationActe.MARIAGE => "Mariage",
+        OperationActe.DIVORCE => "Divorce",
+        OperationActe.DEMENAGEMENT => "Déménagement",
+        OperationActe.RESIDENCE => "Certificat de résidence",
+        OperationActe.CERTIFICATION => "Certification",
+        OperationActe.LEGALISATION => "Légalisation",
+        OperationActe.CIN => "Carte d'identité nationale",
+        _ => ConstanteCommune.Operation(operation)
+    };
 }

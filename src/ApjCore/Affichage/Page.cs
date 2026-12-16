@@ -65,7 +65,10 @@ namespace ApjCore.Affichage
                 if (DateTime.TryParseExact(value, new[] { "dd/MM/yyyy", "yyyy-MM-dd", "dd/MM/yyyy HH:mm:ss" }, CultureInfo.GetCultureInfo("fr-FR"), DateTimeStyles.None, out DateTime date)) return date;
                 return DateTime.Parse(value, CultureInfo.GetCultureInfo("fr-FR"));
             }
-            if (string.IsNullOrWhiteSpace(value)) return type.IsValueType ? Activator.CreateInstance(type) : null;
+            if (string.IsNullOrWhiteSpace(value))
+                return Nullable.GetUnderlyingType(targetType) != null
+                    ? null
+                    : (type.IsValueType ? Activator.CreateInstance(type) : null);
             if (type == typeof(double)) return ApjCore.Utilitaire.Utilitaire.stringToDouble(value);
             if (type == typeof(float)) return ApjCore.Utilitaire.Utilitaire.stringToFloat(value);
             if (type == typeof(int)) return ApjCore.Utilitaire.Utilitaire.stringToInt(value);

@@ -1037,6 +1037,27 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--vert); }
 .saisie-personne select { grid-area: select; }
 .saisie-personne .retirer-personne-ligne { grid-area: retrait; align-self: end; margin-bottom: .15rem; }
 .saisie-actions-secondaires { display: flex; align-items: center; gap: .5rem; }
+.champs-config { display: flex; flex-direction: column; gap: .45rem; }
+.champ-config {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .55rem .65rem;
+    border: 1px solid var(--bord);
+    border-radius: var(--rayon-petit);
+    background: var(--surface);
+}
+.champ-config__case { display: flex; align-items: center; gap: .55rem; cursor: pointer; min-width: 0; }
+.champ-config__case input { width: 1rem; height: 1rem; flex: 0 0 auto; }
+.champ-config__case span { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
+.champ-config__case strong { font-size: .88rem; color: var(--encre); }
+.champ-config__case small { line-height: 1; }
+.champ-config select { width: auto; min-width: 135px; }
+@media (max-width: 560px) {
+    .champ-config { align-items: flex-start; flex-direction: column; }
+    .champ-config select { width: 100%; }
+}
 .form-shell .saisie-section .form-actions { margin-top: 0; }
 .search-bar .apj-search-fields { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; }
 .search-bar .apj-search-fields > * { flex: 1 1 180px; }

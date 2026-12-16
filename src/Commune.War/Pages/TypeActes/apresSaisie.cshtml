@@ -1,0 +1,124 @@
+@page "/type-actes/apresSaisie"
+@using System.Data.Common
+@using ApjCore.Bean
+@using ApjCore.Utilitaire
+@using commune
+@using user
+@{
+    string error = null;
+    if (Request.HasFormContentType)
+    {
+        var form = await Request.ReadFormAsync();
+        Dictionary<string, string> request = Request.Query.ToDictionary(
+            item => item.Key,
+            item => item.Value.ToString(),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var item in form)
+            request[item.Key] = item.Value.ToString();
+
+        string action = request.GetValueOrDefault("acte") ?? string.Empty;
+        UtilDB database = new();
+        DbConnection connection = null;
+        try
+        {
+            connection = database.GetConn();
+            if (connection == null) throw new InvalidOperationException("Connexion Oracle indisponible.");
+            database.commitOFF();
+            UserEJBBean userEJB = UserEJBBean.fromClaims(HttpContext.User, connection);
+            bool modification = action.StartsWith("update", StringComparison.OrdinalIgnoreCase);
+            TypeActe type;
+            if (modification)
+            {
+                string id = request.GetValueOrDefault("id")?.Trim();
+                type = TypeActe.Get(connection, id)
+                    ?? throw new InvalidOperationException("Type d'acte introuvable.");
+            }
+            else
+            {
+                type = new TypeActe();
+            }
+
+            new Page(type, request).getObjectAvecValeur();
+            if (modification)
+                userEJB.updateObject(type, connection);
+            else
+                userEJB.createObject(type, connection);
+
+            if (request.ContainsKey("champsFournis"))
+                SynchroniserChamps(connection, userEJB, type.id, request);
+            ValiderChamps(connection, type);
+
+            database.valider();
+            Response.Redirect("/type-actes/fiche?id=" + Uri.EscapeDataString(type.id));
+            return;
+        }
+        catch (Exception exception)
+        {
+            try { database.annuler(); } catch { }
+            error = exception.Message;
+        }
+        finally
+        {
+            if (connection != null)
+            {
+                try { connection.Close(); } catch { }
+            }
+        }
+    }
+
+    ViewData["Title"] = "Traitement type d'acte";
+}
+<section class="page-heading"><div><p class="eyebrow">Références · Traitement</p><h1>Enregistrement non effectué</h1></div></section>
+<div class="notice notice-error" role="alert">@(error ?? "Cette page attend une action POST provenant du formulaire d'un type d'acte.")</div>
+<a class="button button-quiet" href="/type-actes">Retour</a>
+
+@functions {
+    private static void SynchroniserChamps(DbConnection connection, UserEJBBean userEJB, string idType,
+        IReadOnlyDictionary<string, string> request)
+    {
+        Dictionary<string, TypeActeChamp> existants = TypeActeChamp.PourType(connection, idType)
+            .ToDictionary(champ => champ.nomchamp, StringComparer.OrdinalIgnoreCase);
+
+        foreach (string nomChamp in TypeActeChamp.ChampsAutorises)
+        {
+            bool actif = request.TryGetValue("champ_" + nomChamp, out string actifBrut) && actifBrut == "1";
+            bool obligatoire = request.TryGetValue("obligatoire_" + nomChamp, out string obligatoireBrut)
+                && obligatoireBrut == "1";
+            existants.TryGetValue(nomChamp, out TypeActeChamp existant);
+
+            if (actif)
+            {
+                if (existant == null)
+                {
+                    userEJB.createObject(new TypeActeChamp
+                    {
+                        idtypeacte = idType,
+                        nomchamp = nomChamp,
+                        obligatoire = obligatoire ? 1 : 0
+                    }, connection);
+                }
+                else if (existant.obligatoire != (obligatoire ? 1 : 0))
+                {
+                    existant.obligatoire = obligatoire ? 1 : 0;
+                    userEJB.updateObject(existant, connection);
+                }
+            }
+            else if (existant != null)
+            {
+                userEJB.deleteObject(existant, connection);
+            }
+        }
+    }
+
+    private static void ValiderChamps(DbConnection connection, TypeActe type)
+    {
+        List<TypeActeChamp> champs = TypeActeChamp.PourType(connection, type.id);
+        bool cible = champs.Any(champ => string.Equals(champ.nomchamp, "idactecible", StringComparison.OrdinalIgnoreCase));
+        bool designation = champs.Any(champ => string.Equals(champ.nomchamp, "designation", StringComparison.OrdinalIgnoreCase));
+
+        if (type.ciblepossible == 1 && !cible && !designation)
+            throw new InvalidOperationException("Un type avec acte cible autorisé doit configurer au moins le champ idactecible ou designation.");
+        if (type.ciblepossible != 1 && (cible || designation))
+            throw new InvalidOperationException("Les champs idactecible et designation exigent que l'acte cible soit autorisé.");
+    }
+}

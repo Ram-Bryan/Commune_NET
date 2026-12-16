@@ -74,20 +74,19 @@ public sealed class TypeActe : ClassMAPTable
 
     private void Valider(DbConnection connection, bool creation)
     {
+        if (creation) id = id?.Trim().ToUpperInvariant();
+        else id = id?.Trim();
         if (string.IsNullOrWhiteSpace(id) || id.Length > 30)
             throw new InvalidOperationException("Le code du type d'acte est obligatoire (30 caractères maximum).");
+        if (id.Any(caractere => !((caractere >= 'A' && caractere <= 'Z')
+            || (caractere >= '0' && caractere <= '9') || caractere == '_')))
+            throw new InvalidOperationException("Le code du type d'acte ne peut contenir que des lettres, des chiffres et des tirets bas.");
+        nom = nom?.Trim();
         if (string.IsNullOrWhiteSpace(nom))
             throw new InvalidOperationException("Le nom du type d'acte est obligatoire.");
         if (string.IsNullOrWhiteSpace(operation))
             throw new InvalidOperationException("L'opération métier du type d'acte est obligatoire.");
         operation = ConstanteCommune.Operation(ConstanteCommune.ParseOperation(operation));
-        string doublonOperationSql = "SELECT COUNT(*) FROM type_acte WHERE operation = ?";
-        if (!creation) doublonOperationSql += " AND id <> ?";
-        int doublonsOperation = Convert.ToInt32(creation
-            ? Data.Db.Scalar(connection, doublonOperationSql, operation)
-            : Data.Db.Scalar(connection, doublonOperationSql, operation, id) ?? 0);
-        if (doublonsOperation > 0)
-            throw new InvalidOperationException("Cette opération est déjà associée à un type d'acte.");
         if (personnesmin < 1 || (personnesmax.HasValue && personnesmax < personnesmin))
             throw new InvalidOperationException("Les bornes du nombre de personnes sont invalides.");
         if (ageminimum.HasValue && ageminimum <= 0)
@@ -118,9 +117,8 @@ public sealed class TypeActe : ClassMAPTable
         HashSet<OperationActe> presentes = new();
         foreach (TypeActe type in Liste(connection))
         {
-            OperationActe operation = ConstanteCommune.ParseOperation(type.operation);
-            if (!presentes.Add(operation))
-                throw new InvalidOperationException("Plusieurs types utilisent l'opération " + operation + ".");
+            // Plusieurs types peuvent partager la même opération métier.
+            presentes.Add(ConstanteCommune.ParseOperation(type.operation));
         }
 
         OperationActe[] manquantes = Enum.GetValues<OperationActe>().Except(presentes).ToArray();

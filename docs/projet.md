@@ -97,7 +97,8 @@ résidence. `UNIQUE (ID_PERSONNE, DATE_DEBUT)`.
 terminé. `ID_ACTE_DEBUT` référence l'acte de mariage. Un seul mariage ouvert par personne.
 
 **TYPE_ACTE** : `ID` est le code stable et `OPERATION` référence l'une des neuf valeurs de `OperationActe`.
-`PRIX` est le tarif courant ; `DUREEVALIDITEMOIS`, `AGEMINIMUM` et `PERSONNESMAX` sont facultatives.
+Plusieurs types d'acte peuvent partager la même opération métier : leur code, leur nom, leur tarif et leurs champs
+spécifiques restent distincts. `PRIX` est le tarif courant ; `DUREEVALIDITEMOIS`, `AGEMINIMUM` et `PERSONNESMAX` sont facultatives.
 `PERSONNESMIN` et `PERSONNESMAX` s'appliquent aux lignes effectivement renseignées du formulaire de saisie.
 `CIBLEPOSSIBLE` autorise un acte à viser une cible (certification, légalisation) et pilote les boutons de cible
 de la fiche d'acte.
@@ -307,6 +308,7 @@ Au MVP, la table est vide, donc ce chemin ne fait rien, mais il doit exister.
 | Écran | Contenu |
 |---|---|
 | CRUD géographie | liste, saisie, fiche pour commune, fokontany, logement |
+| CRUD type d'acte | liste, saisie et fiche ; création d'un nouveau type avec choix de l'opération métier et configuration des champs spécifiques (`TYPE_ACTE_CHAMP`, obligatoires ou facultatifs) |
 | CRUD personne | liste filtrable, saisie (avec demandeur rapide), fiche |
 | Saisie d'acte | choix du type, personnes concernées par listes déroulantes du framework (une ligne vide au départ, lignes vides ignorées), champs communs et champs spécifiques configurés dans `TYPE_ACTE_CHAMP` ; le serveur rend, accepte et efface les champs spécifiques selon la configuration |
 | Fiche d'acte | détails, personnes concernées, boutons Modifier, Supprimer et **Viser** (seulement à l'état créé) |
