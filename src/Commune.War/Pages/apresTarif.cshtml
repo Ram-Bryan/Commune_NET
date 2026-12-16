@@ -116,9 +116,8 @@
                     string idType = request.GetValueOrDefault("idtypeacte");
                     string idCible = request.GetValueOrDefault("idactecible");
                     string designation = request.GetValueOrDefault("designation");
-                    bool attestation = string.Equals(request.GetValueOrDefault("attestation"), "1", StringComparison.Ordinal);
                     Acte nouvelActe = Acte.CreerCertificationOuLegalisation(connection,
-                        userEJB.getUser().getTuppleID(), idType, idCible, designation, attestation);
+                        userEJB.getUser().getTuppleID(), idType, idCible, designation);
                     id = nouvelActe.id;
                     break;
                 }

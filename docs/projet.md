@@ -98,10 +98,15 @@ terminé. `ID_ACTE_DEBUT` référence l'acte de mariage. Un seul mariage ouvert 
 
 **TYPE_ACTE** : `ID` est le code stable et `OPERATION` référence l'une des neuf valeurs de `OperationActe`.
 `PRIX` est le tarif courant ; `DUREEVALIDITEMOIS`, `AGEMINIMUM` et `PERSONNESMAX` sont facultatives.
-`PERSONNESMIN`, `PERSONNESMAX` et `LIGNESINITIALES` règlent le formulaire et le nombre de personnes concernées.
-Les seuls indicateurs sont `DATEEVENEMENTOBLIGATOIRE`, `LOGEMENTOBLIGATOIRE`, `CIBLEPOSSIBLE` et
-`ATTESTATIONOBLIGATOIRE`.
+`PERSONNESMIN` et `PERSONNESMAX` s'appliquent aux lignes effectivement renseignées du formulaire de saisie.
+`CIBLEPOSSIBLE` autorise un acte à viser une cible (certification, légalisation) et pilote les boutons de cible
+de la fiche d'acte.
+`TYPE_ACTE_CHAMP` porte les champs spécifiques d'un type (`NOMCHAMP`, `OBLIGATOIRE` 0/1) : le serveur s'en sert
+pour n'afficher, n'accepter et n'effacer que les champs configurés ; les valeurs autorisées de `NOMCHAMP` sont
+`DATE_EVENEMENT`, `ID_LOGEMENT`, `ID_ACTE_PRECEDENT`, `ID_ACTE_CIBLE` et `DESIGNATION`. La table a sa séquence
+`SEQ_TYPE_ACTE_CHAMP` et ses clés `TAC…`.
 `TYPE_ACTE_NECESSAIRE` (documents requis pour un acte) reste **vide** au MVP, mais le mécanisme est prévu (§5.9).
+Les données de référence (libellés, types, sexes) sont sans accents.
 
 **ACTE** : **une seule table pour tous les types d'actes.** Colonnes utilisées selon le type :
 
@@ -116,8 +121,8 @@ Les seuls indicateurs sont `DATEEVENEMENTOBLIGATOIRE`, `LOGEMENTOBLIGATOIRE`, `C
 | `ID_ACTE_CIBLE` | acte visé par une certification ou légalisation | types où `TYPE_ACTE.CIBLEPOSSIBLE = 1` |
 | `DESIGNATION` | texte alternatif décrivant le document concerné | cible facultative si une désignation est fournie |
 
-L'attestation est vérifiée à la saisie uniquement lorsque `TYPE_ACTE.ATTESTATIONOBLIGATOIRE = 1` ; elle n'est
-stockée dans aucune colonne. La vue `ACTE_STATUT` agrège les actes visés par acte cible et type.
+La certification et la légalisation sont des actes directs : aucune attestation n'est demandée ni enregistrée.
+La vue `ACTE_STATUT` agrège les actes visés par acte cible et type.
 
 **ACTE_PERSONNE** : les personnes concernées par l'acte (titulaire, époux, défunt, nouveau-né, personnes qui
 déménagent, signataire…). Il n'y a **pas de colonne de rôle** : le rôle découle du type d'acte.
@@ -138,7 +143,7 @@ WHERE NOT EXISTS (SELECT 1 FROM RESIDENCE r2 WHERE r2.ID_PERSONNE = r.ID_PERSONN
 CREATE OR REPLACE VIEW PERSONNE_LIB AS
 SELECT p.ID, p.NOM, p.PRENOM, p.NOM || ' ' || p.PRENOM AS NOMCOMPLET, p.ID_SEXE, s.LIBELLE AS SEXELIB,
        p.DATE_NAISSANCE, p.LIEU_NAISSANCE, p.ID_PERE, p.ID_MERE, p.DATE_DECES,
-       CASE WHEN p.DATE_DECES IS NULL THEN 'Vivant' ELSE 'Décédé' END AS STATUTLIB,
+       CASE WHEN p.DATE_DECES IS NULL THEN 'Vivant' ELSE 'Decede' END AS STATUTLIB,
        r.ID_LOGEMENT, l.NOM AS LOGEMENTLIB, l.ID_FOKONTANY, f.NOM AS FOKONTANYLIB,
        f.ID_COMMUNE, c.NOM AS COMMUNELIB
 FROM PERSONNE p JOIN SEXE s ON s.ID = p.ID_SEXE
@@ -249,9 +254,9 @@ convention des autres vues `_LIB` du framework. Pour un défunt, `PERSONNE_LIB` 
 ### 5.8 Certification, légalisation, CIN
 - **Certification / légalisation** : les types concernés sont lus depuis `TYPE_ACTE` (`CIBLEPOSSIBLE = 1`), sans
   nom de type codé en dur dans les pages. Exiger `ID_ACTE_CIBLE` ou `DESIGNATION`. Une cible doit exister, être
-  visée et ne pas être elle-même une certification ou une légalisation. L'attestation est exigée seulement si le
-  flag `ATTESTATIONOBLIGATOIRE` vaut 1 ; elle n'est jamais persistée. Le nouvel acte reprend le demandeur, la
-  commune, la date appropriée et les personnes de la cible. Aucun effet sur les données métier.
+  visée et ne pas être elle-même une certification ou une légalisation. Aucune attestation n'est demandée. Le
+  nouvel acte reprend le demandeur, la commune, la date appropriée et les personnes de la cible. Aucun effet sur
+  les données métier.
 - **CIN** : `ACTE_PERSONNE` = le titulaire ; il est vivant, d'âge ≥ `AGE_MINIMUM_CIN`, sans autre demande de CIN à
   l'état créé. S'il a déjà un CIN visé, la demande est un **renouvellement ou un duplicata** : `ID_ACTE_PRECEDENT` =
   son dernier CIN visé (prérempli). `DATE_EXPIRATION` = `DATE_ACTE` + `DUREEVALIDITEMOIS`, si la durée est définie.
@@ -303,7 +308,7 @@ Au MVP, la table est vide, donc ce chemin ne fait rien, mais il doit exister.
 |---|---|
 | CRUD géographie | liste, saisie, fiche pour commune, fokontany, logement |
 | CRUD personne | liste filtrable, saisie (avec demandeur rapide), fiche |
-| Saisie d'acte | une page complète avec choix du type ; les champs restent visibles, les champs hors opération sont vidés côté serveur ; sélection des personnes concernées |
+| Saisie d'acte | choix du type, personnes concernées par listes déroulantes du framework (une ligne vide au départ, lignes vides ignorées), champs communs et champs spécifiques configurés dans `TYPE_ACTE_CHAMP` ; le serveur rend, accepte et efface les champs spécifiques selon la configuration |
 | Fiche d'acte | détails, personnes concernées, boutons Modifier, Supprimer et **Viser** (seulement à l'état créé) |
 | **Fiche personne** | résidence actuelle + carte ; **historique des actes** (actes où elle est concernée) ; **historique des demandes** (actes dont elle est demandeur) ; **historique des logements** (`RESIDENCE` par `DATE_DEBUT` décroissante) ; famille : conjoint actuel (mariage ouvert) et enfants (`ID_PERE` / `ID_MERE`) |
 | Carte | §6 |
@@ -329,7 +334,7 @@ une personne seule, une personne qui viendra de l'extérieur).
 4. Déménagement de toute une famille, puis d'un seul enfant → l'historique des logements s'enrichit.
 5. Déménagement d'une personne étrangère à la famille du groupe → **refusé**.
 6. CIN, puis renouvellement → chaîne par `ID_ACTE_PRECEDENT`.
-7. Certification sans attestation lorsque le flag l'exige → **refusée** ; l'attestation n'est pas enregistrée.
+7. Certification ou légalisation sans cible ni désignation → **refusée** ; avec cible ou désignation → acceptée sans attestation.
 8. Mariage d'une personne déjà mariée → **refusé**.
 9. Suppression d'un acte visé → **refusée**.
 10. Tableau de bord : les recettes ne comptent que les actes visés.

@@ -70,20 +70,27 @@ CREATE TABLE TYPE_ACTE (
   dureevaliditemois         NUMBER(4),
   personnesmin              NUMBER(2)     DEFAULT 1 NOT NULL,
   personnesmax              NUMBER(2),
-  lignesinitiales           NUMBER(2)     DEFAULT 1 NOT NULL,
   ageminimum                NUMBER(3),
-  dateevenementobligatoire  NUMBER(1)     DEFAULT 0 NOT NULL,
-  logementobligatoire       NUMBER(1)     DEFAULT 0 NOT NULL,
   ciblepossible             NUMBER(1)     DEFAULT 0 NOT NULL,
-  attestationobligatoire    NUMBER(1)     DEFAULT 0 NOT NULL,
   CONSTRAINT typeacte_operation_ck CHECK (operation IN
     ('NAISSANCE','DECES','MARIAGE','DIVORCE','RESIDENCE','CERTIFICATION','LEGALISATION','DEMENAGEMENT','CIN')),
   CONSTRAINT typeacte_prix_ck  CHECK (prix >= 0),
-  CONSTRAINT typeacte_pers_ck  CHECK (personnesmin >= 1 AND (personnesmax IS NULL OR personnesmax >= personnesmin)
-                                      AND lignesinitiales >= 1),
+  CONSTRAINT typeacte_pers_ck  CHECK (personnesmin >= 1 AND (personnesmax IS NULL OR personnesmax >= personnesmin)),
   CONSTRAINT typeacte_age_ck   CHECK (ageminimum IS NULL OR ageminimum > 0),
-  CONSTRAINT typeacte_flags_ck CHECK (dateevenementobligatoire IN (0,1) AND logementobligatoire IN (0,1)
-                                      AND ciblepossible IN (0,1) AND attestationobligatoire IN (0,1))
+  CONSTRAINT typeacte_flags_ck CHECK (ciblepossible IN (0,1))
+);
+
+-- Champs spécifiques d'un type d'acte. Le serveur décide, à partir de ces
+-- lignes, quels champs sont rendus, acceptés ou effacés.
+CREATE TABLE TYPE_ACTE_CHAMP (
+  id            VARCHAR2(50) PRIMARY KEY,
+  idtypeacte    VARCHAR2(30) NOT NULL REFERENCES TYPE_ACTE(id),
+  nomchamp      VARCHAR2(50) NOT NULL,
+  obligatoire   NUMBER(1)    DEFAULT 0 NOT NULL,
+  CONSTRAINT TYPECHAMP_UK UNIQUE (idtypeacte, nomchamp),
+  CONSTRAINT TYPECHAMP_NOM_CK CHECK (nomchamp IN
+    ('dateevenement','idlogement','idacteprecedent','idactecible','designation')),
+  CONSTRAINT TYPECHAMP_OBL_CK CHECK (obligatoire IN (0,1))
 );
 
 CREATE TABLE TYPE_ACTE_NECESSAIRE (
@@ -188,7 +195,7 @@ WHERE p.datedeces IS NULL
 CREATE OR REPLACE VIEW PERSONNE_LIB AS
 SELECT p.id, p.nom, p.prenom, p.nom || ' ' || p.prenom AS nomcomplet, p.idsexe, s.libelle AS sexelib,
        p.datenaissance, p.lieunaissance, p.idpere, p.idmere, p.datedeces,
-       CASE WHEN p.datedeces IS NULL THEN 'Vivant' ELSE 'Décédé' END AS statutlib,
+       CASE WHEN p.datedeces IS NULL THEN 'Vivant' ELSE 'Decede' END AS statutlib,
       r.idlogement, l.nom AS logementlib, l.longitude, l.latitude,
       l.idfokontany, f.nom AS fokontanylib,
        f.idcommune, c.nom AS communelib
@@ -235,10 +242,10 @@ SELECT ap.id, ap.idpersonne, a.id AS idacte, a.idtypeacte, t.nom AS typeactelib,
        a.dateacte, a.montant, a.etat, a.iddemandeur,
        d.nom || ' ' || d.prenom AS demandeurlib, c.nom AS communelib,
        CASE a.etat
-         WHEN 1 THEN 'Créé'
-         WHEN 11 THEN 'Visé'
-         WHEN 0 THEN 'Annulé'
-         ELSE 'État ' || a.etat
+         WHEN 1 THEN 'Cree'
+         WHEN 11 THEN 'Vise'
+         WHEN 0 THEN 'Annule'
+         ELSE 'Etat ' || a.etat
        END AS etatlib
 FROM acte_personne ap
 JOIN acte a ON a.id = ap.idacte
@@ -268,10 +275,10 @@ CREATE OR REPLACE VIEW ACTE_LIB AS
 SELECT a.*, t.nom AS typeactelib, c.nom AS communelib,
        d.nom || ' ' || d.prenom AS demandeurlib,
        CASE a.etat
-         WHEN 1  THEN 'Créé'
-         WHEN 11 THEN 'Visé'
-         WHEN 0  THEN 'Annulé'
-         ELSE 'État ' || a.etat
+         WHEN 1  THEN 'Cree'
+         WHEN 11 THEN 'Vise'
+         WHEN 0  THEN 'Annule'
+         ELSE 'Etat ' || a.etat
        END AS etatlib
 FROM ACTE a JOIN TYPE_ACTE t ON t.id = a.idtypeacte
 JOIN COMMUNE c ON c.id = a.idcommune
@@ -355,6 +362,16 @@ CREATE OR REPLACE FUNCTION getseq_type_acte RETURN NUMBER IS
   v_seq NUMBER;
 BEGIN
   SELECT SEQ_TYPE_ACTE.NEXTVAL INTO v_seq FROM DUAL;
+  RETURN v_seq;
+END;
+/
+
+-- TYPE_ACTE_CHAMP
+CREATE SEQUENCE SEQ_TYPE_ACTE_CHAMP START WITH 1 INCREMENT BY 1 NOCACHE;
+CREATE OR REPLACE FUNCTION getseq_type_acte_champ RETURN NUMBER IS
+  v_seq NUMBER;
+BEGIN
+  SELECT SEQ_TYPE_ACTE_CHAMP.NEXTVAL INTO v_seq FROM DUAL;
   RETURN v_seq;
 END;
 /

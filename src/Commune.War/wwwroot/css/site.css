@@ -53,92 +53,30 @@
 }
 .autocomplete-apj__option:last-child { border-bottom: 0; }
 .autocomplete-apj__option:hover, .autocomplete-apj__option:focus { background: var(--vert-clair); }
-.personne-foyer-lie {
-    display: inline-flex;
-    align-items: center;
-    margin-left: .5rem;
-    color: #176b3a;
-    font-size: .78rem;
-    font-weight: 600;
-    white-space: nowrap;
-}
-.personne-foyer-lie[hidden] { display: none; }
-.personne-relation-alerte {
-    display: inline-flex;
-    align-items: center;
-    margin-left: .5rem;
-    color: var(--rouge);
-    font-size: .78rem;
-    font-weight: 600;
-    white-space: nowrap;
-}
-.personne-relation-alerte[hidden] { display: none; }
-
-/* --- Saisie d'acte : guidance métier -------------------------------- */
-.personne-indicateur {
-    display: inline-flex;
-    align-items: center;
-    margin-left: .5rem;
-    color: var(--texte-doux);
-    font-size: .78rem;
-    font-weight: 600;
-    white-space: nowrap;
-}
-.personne-indicateur[hidden] { display: none; }
 .personne-numero {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex: 0 0 auto;
     width: 1.6rem;
     height: 1.6rem;
-    margin-right: .4rem;
     border-radius: 50%;
     background: var(--vert-clair);
     color: var(--vert-fonce);
     font-size: .76rem;
     font-weight: 700;
 }
-.table tbody tr.ligne-reference > td { background: #f4faf7; }
-.table tbody tr.ligne-invalide > td { background: #fdf0ef; }
-.table tbody tr.ligne-invalide input:not([type="checkbox"]),
-.table tbody tr.ligne-invalide select { border-color: var(--rouge); background: #fff9f8; }
-.table tbody tr.ligne-invalide .personne-indicateur { color: var(--rouge); }
-.table tbody tr.ligne-conjoint-actuel > td { background: #eef5fa; }
-.table tbody tr.ligne-conjoint-actuel .personne-indicateur { color: #1f5f8b; }
-.table tbody tr.ligne-foyer > td { background: #f1f8f3; }
-.table tbody tr.ligne-foyer .personne-indicateur { color: #176b3a; }
-.table tbody tr.ligne-valide > td { background: #f1f8f3; }
-.table tbody tr.ligne-valide .personne-indicateur { color: #176b3a; }
-.champ-invalide { border-color: var(--rouge) !important; background: #fff9f8 !important; }
-.table .ids-case { display: none; }
-.table td:first-child { white-space: nowrap; }
 .retirer-personne-ligne {
-    margin-left: .35rem;
-    padding: .2rem .45rem;
+    padding: .3rem .55rem;
     border: 1px solid var(--bord-fort);
     border-radius: 5px;
     background: var(--surface);
     color: var(--texte-doux);
     font: inherit;
-    font-size: .75rem;
+    font-size: .78rem;
     cursor: pointer;
 }
 .retirer-personne-ligne:hover { color: var(--rouge); border-color: #e3bab6; background: var(--rouge-clair); }
-.retirer-personne-ligne[disabled] { display: none; }
-.autocomplete-apj__option--conjoint { color: #1f5f8b; background: #eef5fa; font-weight: 600; }
-.autocomplete-apj__option--foyer { color: #176b3a; background: #f1f8f3; }
-.autocomplete-apj__option--invalide { color: #8f2b2b; background: #fdf0ef; }
-.autocomplete-apj__option--invalide::after,
-.autocomplete-apj__option--conjoint::after,
-.autocomplete-apj__option--foyer::after {
-    margin-left: .45rem;
-    font-size: .72rem;
-    font-weight: 700;
-    letter-spacing: .02em;
-}
-.autocomplete-apj__option--invalide::after { content: attr(data-raison); }
-.autocomplete-apj__option--conjoint::after { content: "Conjoint actuel"; }
-.autocomplete-apj__option--foyer::after { content: "Foyer"; }
 .notice-info { color: #14503f; border-color: #b9dccd; background: var(--vert-clair); }
 .notice-attention { color: #7a4a10; border-color: #ecd3a6; background: #fdf6e7; }
 .formulaire-certification {
@@ -149,25 +87,6 @@
     vertical-align: middle;
     flex-wrap: wrap;
     justify-content: flex-end;
-}
-.etape-titre {
-    display: flex;
-    align-items: baseline;
-    gap: .55rem;
-    margin: 1.15rem 0 .4rem;
-    font-size: .95rem;
-    font-weight: 700;
-    color: var(--vert-fonce);
-}
-.etape-titre small { font-weight: 500; color: var(--texte-doux); font-size: .8rem; }
-.resume-champs {
-    margin: 0;
-    padding: .7rem .9rem;
-    border-left: 3px solid var(--vert);
-    border-radius: 0 var(--rayon-petit) var(--rayon-petit) 0;
-    background: var(--vert-clair);
-    color: var(--vert-fonce);
-    font-size: .86rem;
 }
 .type-grid {
     display: grid;
@@ -1062,7 +981,63 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--vert); }
     border-radius: var(--rayon-petit);
 }
 .form-shell > * + * { margin-top: .75rem; }
-.form-shell h2 { margin: 1.1rem 0 .65rem; }
+.form-shell h2 { margin: 0; }
+.mb-3 { display: flex; flex-direction: column; gap: .3rem; margin: 0; min-width: 0; }
+.form-label {
+    font-size: .82rem;
+    font-weight: 650;
+    color: var(--encre-douce);
+    letter-spacing: .01em;
+}
+.form-control { width: 100%; }
+.saisie-acte { display: flex; flex-direction: column; gap: .9rem; }
+.saisie-acte > * + * { margin-top: 0; }
+.saisie-section {
+    display: flex;
+    flex-direction: column;
+    gap: .65rem;
+    padding: .95rem 1rem;
+    border: 1px solid var(--bord);
+    border-radius: var(--rayon-petit);
+    background: var(--surface-douce);
+}
+.saisie-section__entete { display: flex; align-items: center; gap: .5rem; }
+.saisie-section__entete h2 { font-size: 1rem; color: var(--vert-fonce); }
+.saisie-type {
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+    padding: .65rem .8rem;
+    border-left: 3px solid var(--vert);
+    border-radius: 0 var(--rayon-petit) var(--rayon-petit) 0;
+    background: var(--vert-clair);
+}
+.saisie-type strong { color: var(--vert-fonce); }
+.saisie-type span { color: var(--texte-doux); font-size: .82rem; }
+.saisie-grille {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: .8rem .9rem;
+    align-items: start;
+}
+.saisie-personnes { display: flex; flex-direction: column; gap: .55rem; }
+.saisie-personne {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "numero label retrait" "numero select retrait";
+    align-items: center;
+    gap: .2rem .55rem;
+    padding: .6rem .65rem;
+    border: 1px solid var(--bord);
+    border-radius: var(--rayon-petit);
+    background: var(--surface);
+}
+.saisie-personne .personne-numero { grid-area: numero; align-self: center; }
+.saisie-personne .form-label { grid-area: label; }
+.saisie-personne select { grid-area: select; }
+.saisie-personne .retirer-personne-ligne { grid-area: retrait; align-self: end; margin-bottom: .15rem; }
+.saisie-actions-secondaires { display: flex; align-items: center; gap: .5rem; }
+.form-shell .saisie-section .form-actions { margin-top: 0; }
 .search-bar .apj-search-fields { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; }
 .search-bar .apj-search-fields > * { flex: 1 1 180px; }
 .form-actions,

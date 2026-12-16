@@ -92,10 +92,6 @@
                         <input type="hidden" name="idtypeacte" value="@typeCible.id" />
                         <input type="hidden" name="idactecible" value="@id" />
                         <input type="hidden" name="bute" value="/actes/fiche?id={id}" />
-                        @if (typeCible.attestationobligatoire == 1)
-                        {
-                            <label class="case"><input type="checkbox" name="attestation" value="1" required /> Attestation vérifiée</label>
-                        }
                         <button class="btn btn-primary" type="submit">@typeCible.nom</button>
                     </form>
                 }

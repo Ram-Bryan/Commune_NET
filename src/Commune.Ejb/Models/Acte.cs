@@ -8,7 +8,7 @@ namespace commune;
 /// ACTE_PERSONNE porte les personnes concernées (cf. docs/projet.md §3).
 /// Toutes les règles métier (création, modification, visa et effets) vivent ici.
 /// </summary>
-public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreator
+public sealed class Acte : ClassMere, IRequestModelCreator
 {
     private decimal _montant;
 
@@ -32,6 +32,12 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
     /// <summary>Avertissement non persisté produit au visa (ex. naissance sans logement).</summary>
     public string Avertissement { get; set; }
 
+    /// <summary>
+    /// Marqueur non persisté posé par la mise à jour : même si la liste des
+    /// personnes est vide, elle remplace celle enregistrée (et doit être refusée).
+    /// </summary>
+    public bool RemplacerPersonnes { get; set; }
+
     public Acte()
     {
         setNomTable("acte");
@@ -52,13 +58,11 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
     }
 
     public static Acte CreerCertificationOuLegalisation(DbConnection connection, string user, string idType,
-        string idCible, string designation, bool attestation)
+        string idCible, string designation)
     {
         TypeActe type = RequireType(connection, idType);
         if (type.ciblepossible != 1)
             throw new InvalidOperationException("Ce type d'acte ne permet pas de viser une cible.");
-        if (type.attestationobligatoire == 1 && !attestation)
-            throw new InvalidOperationException("L'attestation est obligatoire pour ce type d'acte.");
         if (string.IsNullOrWhiteSpace(idCible) && string.IsNullOrWhiteSpace(designation))
             throw new InvalidOperationException("Une cible ou une désignation est obligatoire.");
 
@@ -81,19 +85,6 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         return nouvelActe;
     }
 
-    public void ValidateRequest(IReadOnlyDictionary<string, string> request, DbConnection connection)
-    {
-        if (!request.TryGetValue("idtypeacte", out string typeSelectionne)
-            || string.IsNullOrWhiteSpace(typeSelectionne))
-            throw new InvalidOperationException("Sélectionnez un type d'acte valide.");
-        idtypeacte = typeSelectionne.Trim();
-        TypeActe type = RequireType(connection, idtypeacte);
-        bool attestation = request.TryGetValue("attestation", out string value)
-            && string.Equals(value, "1", StringComparison.Ordinal);
-        if (type.attestationobligatoire == 1 && !attestation)
-            throw new InvalidOperationException("L'attestation est obligatoire pour ce type d'acte.");
-    }
-
     public ClassMAPTable CreateFromRequest(string user, DbConnection connection,
         IReadOnlyDictionary<string, string> request, ClassMAPTable[] children)
     {
@@ -103,12 +94,7 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
             idtypeacte = typeSelectionne.Trim();
         TypeActe typeActe = RequireType(connection, idtypeacte);
         if (typeActe.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible))
-        {
-            bool attestation = request.TryGetValue("attestation", out string attestationValue)
-                && string.Equals(attestationValue, "1", StringComparison.Ordinal);
-            return CreerCertificationOuLegalisation(connection, user, idtypeacte, idactecible,
-                designation, attestation);
-        }
+            return CreerCertificationOuLegalisation(connection, user, idtypeacte, idactecible, designation);
 
         setFille(children.Cast<ClassFille>().ToArray());
         return createObject(user, connection);
@@ -126,62 +112,90 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
 
     public override ClassMAPTable createObject(string u, DbConnection c)
     {
-        List<string> ids = NormalizePersonnes(c, FilleIds());
-        TypeActe type = RequireType(c, idtypeacte);
-        idtypeacte = type.id;
-        Prepare(c, type, ids, creation: true);
-        CheckStructure(type, ids, type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible));
-        CheckConditionalFields(this, type);
-
         etat = ApjCore.Constante.ConstanteEtat.getEtatCreer();
         iduser = u;
         if (getFille() != null)
         {
             foreach (ActePersonne lien in getFille().Cast<ActePersonne>())
             {
-                lien.etat = ApjCore.Constante.ConstanteEtat.getEtatCreer();
+                lien.etat = etat;
                 lien.iduser = u;
             }
         }
 
         ClassMAPTable result = base.createObject(u, c);
+        List<string> ids = FilleIds();
         CreerActesNecessaires(c, this, ids, u, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         return result;
     }
 
-    public override int updateObject(string u, DbConnection c)
+    public override void controler(DbConnection connection)
     {
-        Acte stored = GetBrut(c, id) ?? throw new InvalidOperationException("Acte introuvable.");
+        List<string> ids = NormalizePersonnes(connection, FilleIds());
+        TypeActe type = RequireType(connection, idtypeacte);
+        idtypeacte = type.id;
+        List<TypeActeChamp> champs = TypeActeChamp.PourType(connection, type.id);
+        Prepare(connection, type, ids, champs);
+        CheckStructure(type, ids, type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible));
+        CheckConditionalFields(connection, this, type);
+
+        setFille(ids.Select(idPersonne => (ClassFille)new ActePersonne
+        {
+            idpersonne = idPersonne,
+            etat = etat,
+            iduser = iduser
+        }).ToArray());
+    }
+
+    public override void controlerUpdate(DbConnection connection)
+    {
+        Acte stored = GetBrut(connection, id) ?? throw new InvalidOperationException("Acte introuvable.");
         if (stored.etat != ApjCore.Constante.ConstanteEtat.getEtatCreer())
             throw new InvalidOperationException("Un acte visé est définitif : il ne peut plus être modifié.");
 
-        List<ActePersonne> nouvellesPersonnes = getFille()?.Cast<ActePersonne>().ToList();
-        List<string> ids = nouvellesPersonnes == null
-            ? PersonneIds(c, id)
-            : NormalizePersonnes(c, nouvellesPersonnes.Select(lien => lien.idpersonne));
-        TypeActe type = RequireType(c, idtypeacte);
+        List<string> ids = RemplacerPersonnes
+            ? NormalizePersonnes(connection, FilleIds())
+            : NormalizePersonnes(connection, PersonneIds(connection, id));
+        TypeActe type = RequireType(connection, idtypeacte);
         idtypeacte = type.id;
-        Prepare(c, type, ids, creation: false);
+        List<TypeActeChamp> champs = TypeActeChamp.PourType(connection, type.id);
+        Prepare(connection, type, ids, champs);
         CheckStructure(type, ids, type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible));
-        CheckConditionalFields(this, type);
+        CheckConditionalFields(connection, this, type);
+
+        if (RemplacerPersonnes)
+        {
+            setFille(ids.Select(idPersonne => (ClassFille)new ActePersonne
+            {
+                idpersonne = idPersonne,
+                etat = etat,
+                iduser = iduser
+            }).ToArray());
+        }
+    }
+
+    public override int updateObject(string u, DbConnection c)
+    {
+        controlerUpdate(c);
 
         etat = ApjCore.Constante.ConstanteEtat.getEtatCreer();
         iduser = u;
         setMode("modif");
         int resultat = updateToTableWithHisto(u, c);
-        if (nouvellesPersonnes != null)
+        if (RemplacerPersonnes)
         {
             foreach (ActePersonne ancienne in Data.Db.Query<ActePersonne>(c,
                 "SELECT id, idacte, idpersonne, etat, iduser FROM acte_personne WHERE idacte = ?", id))
             {
                 ancienne.deleteToTableWithHisto(u, c);
             }
-            foreach (string idPersonne in ids)
+            ClassFille[] filles = getFille() ?? Array.Empty<ClassFille>();
+            foreach (ActePersonne lien in filles.Cast<ActePersonne>())
             {
                 new ActePersonne
                 {
                     idacte = id,
-                    idpersonne = idPersonne,
+                    idpersonne = lien.idpersonne,
                     etat = ApjCore.Constante.ConstanteEtat.getEtatCreer(),
                     iduser = u
                 }.createObject(u, c);
@@ -218,7 +232,7 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         List<string> ids = PersonneIds(connection, acte.id);
         List<Personne> personnes = PersonnesBrutes(connection, acte.id);
         CheckStructure(type, ids, type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(acte.idactecible));
-        CheckConditionalFields(acte, type);
+        CheckConditionalFields(connection, acte, type);
         CheckVisa(connection, acte, type, personnes);
 
         // (3) appliquer les effets du type
@@ -524,13 +538,26 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         return vus.Count == ids.Count;
     }
 
-    private void Prepare(DbConnection connection, TypeActe type, List<string> ids, bool creation)
+    private void Prepare(DbConnection connection, TypeActe type, List<string> ids,
+        IReadOnlyCollection<TypeActeChamp> champs)
     {
-        OperationActe operation = ConstanteCommune.ParseOperation(type.operation);
         if (string.IsNullOrWhiteSpace(idlogement)) idlogement = null;
         if (string.IsNullOrWhiteSpace(idacteprecedent)) idacteprecedent = null;
         if (string.IsNullOrWhiteSpace(idactecible)) idactecible = null;
-        designation = string.IsNullOrWhiteSpace(designation) ? null : designation.Trim();
+        if (string.IsNullOrWhiteSpace(designation)) designation = null;
+
+        HashSet<string> configures = new(
+            champs.Select(champ => champ.nomchamp), StringComparer.OrdinalIgnoreCase);
+
+        if (!configures.Contains("idlogement")) idlogement = null;
+        if (!configures.Contains("idacteprecedent"))
+        {
+            idacteprecedent = null;
+            dateexpiration = null;
+        }
+        if (!configures.Contains("idactecible")) idactecible = null;
+        if (!configures.Contains("designation")) designation = null;
+        if (!configures.Contains("dateevenement")) dateevenement = null;
 
         if (type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible))
         {
@@ -539,28 +566,15 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
             iddemandeur = cible.iddemandeur;
             dateevenement = cible.dateevenement ?? cible.dateacte;
         }
-        else if (type.ciblepossible != 1)
+        else
         {
             idactecible = null;
-            designation = null;
-        }
-
-        if (operation is not (OperationActe.NAISSANCE or OperationActe.DECES or OperationActe.MARIAGE
-            or OperationActe.DIVORCE or OperationActe.DEMENAGEMENT or OperationActe.CERTIFICATION
-            or OperationActe.LEGALISATION))
-            dateevenement = null;
-        if (operation is not (OperationActe.NAISSANCE or OperationActe.DEMENAGEMENT))
-            idlogement = null;
-        if (operation != OperationActe.CIN)
-        {
-            idacteprecedent = null;
-            dateexpiration = null;
+            if (type.ciblepossible != 1) designation = null;
         }
 
         dateacte ??= DateTime.Today;
-        // La commune de délivrance peut être choisie dans le formulaire. À défaut,
-        // elle se déduit de la résidence des personnes, du demandeur, puis du
-        // logement de destination (cas des arrivées, sans résidence précédente).
+        // La commune de délivrance peut être choisie. À défaut, elle se déduit
+        // des personnes concernées, du demandeur ou du logement de destination.
         bool communeDeCible = type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible);
         if (!communeDeCible && string.IsNullOrWhiteSpace(idcommune))
         {
@@ -577,12 +591,10 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         if (Personne.Get(connection, iddemandeur) == null)
             throw new InvalidOperationException("Le demandeur doit être une personne enregistrée.");
 
-        if (!dateevenement.HasValue && type.dateevenementobligatoire == 1)
-            throw new InvalidOperationException("La date de l'événement est obligatoire pour ce type d'acte.");
         if (dateevenement.HasValue && dateevenement > dateacte)
             throw new InvalidOperationException("La date de l'événement ne peut pas être postérieure à la date de l'acte.");
 
-        if (operation == OperationActe.CIN && ids.Count > 0)
+        if (configures.Contains("idacteprecedent") && ids.Count > 0)
         {
             dateexpiration = null;
             if (type.dureevaliditemois.HasValue && type.dureevaliditemois.Value > 0)
@@ -616,15 +628,35 @@ public sealed class Acte : ClassMere, IRequestModelValidator, IRequestModelCreat
         }
     }
 
-    private static void CheckConditionalFields(Acte acte, TypeActe type)
+    private static void CheckConditionalFields(DbConnection connection, Acte acte, TypeActe type)
     {
         if (acte.montant < 0)
             throw new InvalidOperationException("Le montant ne peut pas être négatif.");
-        if (type.logementobligatoire == 1 && string.IsNullOrWhiteSpace(acte.idlogement))
-            throw new InvalidOperationException("Le logement de destination est obligatoire pour un déménagement.");
+
+        foreach (TypeActeChamp champ in TypeActeChamp.PourType(connection, type.id))
+        {
+            if (champ.obligatoire != 1) continue;
+            if (!EstChampRenseigne(acte, champ.nomchamp))
+                throw new InvalidOperationException(TypeActeChamp.Libelle(champ.nomchamp)
+                    + " est obligatoire pour ce type d'acte.");
+        }
+
         if (type.ciblepossible == 1 && string.IsNullOrWhiteSpace(acte.idactecible)
             && string.IsNullOrWhiteSpace(acte.designation))
             throw new InvalidOperationException("Une cible ou une désignation est obligatoire.");
+    }
+
+    private static bool EstChampRenseigne(Acte acte, string nomChamp)
+    {
+        return (nomChamp ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "dateevenement" => acte.dateevenement.HasValue,
+            "idlogement" => !string.IsNullOrWhiteSpace(acte.idlogement),
+            "idacteprecedent" => !string.IsNullOrWhiteSpace(acte.idacteprecedent),
+            "idactecible" => !string.IsNullOrWhiteSpace(acte.idactecible),
+            "designation" => !string.IsNullOrWhiteSpace(acte.designation),
+            _ => true
+        };
     }
 
     private static Acte RequireCibleValidee(DbConnection connection, string idCible)

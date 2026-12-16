@@ -7,20 +7,35 @@
 -- 1. SEXE (2)
 -- ----------------------------------------------------------------------------
 INSERT INTO SEXE (id, libelle) VALUES ('SEX_M', 'Masculin');
-INSERT INTO SEXE (id, libelle) VALUES ('SEX_F', 'Féminin');
+INSERT INTO SEXE (id, libelle) VALUES ('SEX_F', 'Feminin');
 
 -- ----------------------------------------------------------------------------
 -- 2. TYPE_ACTE (9 codes stables)
 -- ----------------------------------------------------------------------------
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('NAISSANCE',     'Acte de naissance',           5000, NULL, 'NAISSANCE',     1, 1,    1, NULL, 0, 0, 0, 0);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('DECES',         'Acte de décès',               5000, NULL, 'DECES',         1, 1,    1, NULL, 1, 0, 0, 0);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('MARIAGE',       'Acte de mariage',            10000, NULL, 'MARIAGE',       2, 2,    2, 18,   0, 0, 0, 0);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('DIVORCE',       'Acte de divorce',            10000, NULL, 'DIVORCE',       2, 2,    2, NULL, 0, 0, 0, 0);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('RESIDENCE',     'Certificat de résidence',     2000, NULL, 'RESIDENCE',     1, 1,    1, NULL, 0, 0, 0, 0);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('CERTIFICATION', 'Certification',               3000, NULL, 'CERTIFICATION', 1, NULL, 1, NULL, 0, 0, 1, 1);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('LEGALISATION',  'Légalisation',                3000, NULL, 'LEGALISATION',  1, NULL, 1, NULL, 0, 0, 1, 1);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('DEMENAGEMENT',  'Acte de déménagement',        5000, NULL, 'DEMENAGEMENT',  1, NULL, 1, NULL, 0, 1, 0, 0);
-INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire) VALUES ('CIN',           'Carte d''identité nationale', 10000, 120, 'CIN',            1, 1,    1, 18,   0, 0, 0, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('NAISSANCE',     'Acte de naissance',           5000, NULL, 'NAISSANCE',     1, 1,    NULL, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('DECES',         'Acte de deces',               5000, NULL, 'DECES',         1, 1,    NULL, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('MARIAGE',       'Acte de mariage',            10000, NULL, 'MARIAGE',       2, 2,    18,   0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('DIVORCE',       'Acte de divorce',            10000, NULL, 'DIVORCE',       2, 2,    NULL, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('RESIDENCE',     'Certificat de residence',     2000, NULL, 'RESIDENCE',     1, 1,    NULL, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('CERTIFICATION', 'Certification',               3000, NULL, 'CERTIFICATION', 1, NULL, NULL, 1);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('LEGALISATION',  'Legalisation',                3000, NULL, 'LEGALISATION',  1, NULL, NULL, 1);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('DEMENAGEMENT',  'Acte de demenagement',        5000, NULL, 'DEMENAGEMENT',  1, NULL, NULL, 0);
+INSERT INTO TYPE_ACTE (id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible) VALUES ('CIN',           'Carte d''identite nationale', 10000, 120, 'CIN',            1, 1,    18,   0);
+
+-- ----------------------------------------------------------------------------
+-- 2 bis. TYPE_ACTE_CHAMP (11 champs spécifiques)
+-- ----------------------------------------------------------------------------
+INSERT INTO TYPE_ACTE_CHAMP (id, idtypeacte, nomchamp, obligatoire) VALUES ('TAC001', 'NAISSANCE',     'idlogement',      0);
+INSERT INTO TYPE_ACTE_CHAMP (id, idtypeacte, nomchamp, obligatoire) VALUES ('TAC002', 'DECES',         'dateevenement',   1);
+INSERT INTO TYPE_ACTE_CHAMP (id, idtypeacte, nomchamp, obligatoire) VALUES ('TAC003', 'MARIAGE',       'dateevenement',   0);
+INSERT INTO TYPE_ACTE_CHAMP (id, idtypeacte, nomchamp, obligatoire) VALUES ('TAC004', 'DIVORCE',       'dateevenement',   0);
+INSERT INTO TYPE_ACTE_CHAMP (id, idtypeacte, nomchamp, obligatoire) VALUES ('TAC005', 'DEMENAGEMENT',  'idlogement',      1);
+INSERT INTO TYPE_ACTE_CHAMP (id, idtypeacte, nomchamp, obligatoire) VALUES ('TAC006', 'DEMENAGEMENT',  'dateevenement',   0);
+INSERT INTO TYPE_ACTE_CHAMP (id, idtypeacte, nomchamp, obligatoire) VALUES ('TAC007', 'CERTIFICATION', 'idactecible',     0);
+INSERT INTO TYPE_ACTE_CHAMP (id, idtypeacte, nomchamp, obligatoire) VALUES ('TAC008', 'CERTIFICATION', 'designation',     0);
+INSERT INTO TYPE_ACTE_CHAMP (id, idtypeacte, nomchamp, obligatoire) VALUES ('TAC009', 'LEGALISATION',  'idactecible',     0);
+INSERT INTO TYPE_ACTE_CHAMP (id, idtypeacte, nomchamp, obligatoire) VALUES ('TAC010', 'LEGALISATION',  'designation',     0);
+INSERT INTO TYPE_ACTE_CHAMP (id, idtypeacte, nomchamp, obligatoire) VALUES ('TAC011', 'CIN',           'idacteprecedent', 0);
 
 -- ----------------------------------------------------------------------------
 -- 3. COMMUNE (5) — polygones rectangulaires simples, coordonnées [lon, lat]
@@ -229,7 +244,7 @@ INSERT INTO ACTE_PERSONNE (id, idacte, idpersonne, etat, iduser) VALUES ('APE004
 
 -- ACT005 : certification visée (demandeur PER005, personne PER005)
 INSERT INTO ACTE (id, idtypeacte, idcommune, iddemandeur, dateacte, dateevenement, idlogement, montant, etat, iduser, dateexpiration, idacteprecedent, idactecible, designation)
-VALUES ('ACT005', 'CERTIFICATION', 'COM001', 'PER005', DATE '2024-02-10', NULL, NULL, 3000, 11, '0', NULL, NULL, 'ACT003', 'Copie conforme du diplôme CEPE');
+VALUES ('ACT005', 'CERTIFICATION', 'COM001', 'PER005', DATE '2024-02-10', NULL, NULL, 3000, 11, '0', NULL, NULL, 'ACT003', 'Copie conforme du diplome CEPE');
 INSERT INTO ACTE_PERSONNE (id, idacte, idpersonne, etat, iduser) VALUES ('APE005', 'ACT005', 'PER005', 11, '0');
 
 -- ACT006 : acte de mariage visé à COM003 (PER010 x PER011, mariage ouvert MAR002)

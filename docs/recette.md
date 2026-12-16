@@ -3,9 +3,11 @@
 Ce document liste les scénarios de recette de [`projet.md`](projet.md#8-données-de-démonstration-et-recette)
 et l'état de leur vérification.
 
-La base Oracle de l'environnement de développement n'était pas démarrée lors de la
-dernière passe (`ORA-01034` / `ORA-27101`). Les statuts ci-dessous distinguent donc
-la vérification statique du code de l'exécution réelle sur Oracle.
+Les scripts `data/drop.sql`, `data/4-schema.sql` et `data/5-seed.sql` ont été
+appliqués sans erreur sur la base Oracle locale, et les vérifications ciblées du
+refactor (champs configurables, obligations, certification/légalisation, CIN,
+remplacement des personnes, visa et refus de suppression) ont été exécutées via
+l'application. Les scénarios complets ci-dessous restent à rejouer de bout en bout.
 
 | # | Scénario | Résultat attendu | Vérification statique | Exécution Oracle |
 |---|----------|------------------|-----------------------|------------------|
@@ -15,7 +17,7 @@ la vérification statique du code de l'exécution réelle sur Oracle.
 | 4 | Déménagement d'une famille puis d'un seul enfant | Historique des logements enrichi | `Acte.AppliquerEffets` (DEMENAGEMENT) | À rejouer |
 | 5 | Déménagement d'une personne étrangère au groupe | **Refusé** | Règle « mpivady sy zanaka ihany » | À rejouer |
 | 6 | CIN puis renouvellement | Chaîne par `ID_ACTE_PRECEDENT` | `Acte.Prepare` (CIN) | À rejouer |
-| 7 | Certification sans attestation exigée | **Refusée**, attestation non enregistrée | `Acte.CreerCertificationOuLegalisation` | À rejouer |
+| 7 | Certification ou légalisation sans cible ni désignation | **Refusée** ; avec cible ou désignation acceptée, sans attestation | `Acte.CreerCertificationOuLegalisation`, `Acte.CheckConditionalFields` | À rejouer |
 | 8 | Mariage d'une personne déjà mariée | **Refusé** | `Mariage` / `Acte.CheckVisa` | À rejouer |
 | 9 | Suppression d'un acte visé | **Refusée** | `Acte.controlerDelete` | À rejouer |
 | 10 | Tableau de bord des recettes | Seuls les actes visés sont comptés | Vue `RECETTE_ACTE` / `DASHBOARD_LIB` | À rejouer |
@@ -29,9 +31,13 @@ la vérification statique du code de l'exécution réelle sur Oracle.
 
 - Les neuf opérations restent déclarées dans `ConstanteCommune` ; `TYPE_ACTE.operation`
   pilote toujours l'analyse.
-- L'attestation reste une exigence de requête, jamais persistée.
-- La saisie d'acte reste un formulaire complet ; le serveur efface les champs non
-  pertinents pour le type.
+- La certification et la légalisation sont directes, sans attestation.
+- Les champs spécifiques sont configurés dans `TYPE_ACTE_CHAMP` ; le serveur rend,
+  accepte et efface les champs selon cette configuration et applique les
+  obligations déclarées.
+- La saisie d'acte démarre avec une seule ligne de personne ; les lignes vides
+  sont ignorées et `PERSONNESMIN` / `PERSONNESMAX` portent sur les lignes
+  renseignées.
 - La certification et la légalisation reprennent toutes les personnes de la cible ;
   leur `PERSONNESMAX` est `NULL` dans le jeu de démonstration.
 - `DATE_DECES` n'est écrite que par l'effet d'un acte de décès.

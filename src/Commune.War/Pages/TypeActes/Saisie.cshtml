@@ -18,12 +18,8 @@
     pi.getFormu().getChamp("dureevaliditemois")?.setLibelle("Durée de validité (mois, facultative)");
     pi.getFormu().getChamp("personnesmin")?.setLibelle("Nombre minimum de personnes");
     pi.getFormu().getChamp("personnesmax")?.setLibelle("Nombre maximum de personnes (vide = illimité)");
-    pi.getFormu().getChamp("lignesinitiales")?.setLibelle("Lignes initiales du formulaire");
     pi.getFormu().getChamp("ageminimum")?.setLibelle("Âge minimum (facultatif)");
-    pi.getFormu().getChamp("dateevenementobligatoire")?.setLibelle("Date de l'événement obligatoire (0/1)");
-    pi.getFormu().getChamp("logementobligatoire")?.setLibelle("Logement obligatoire (0/1)");
     pi.getFormu().getChamp("ciblepossible")?.setLibelle("Autorise une cible (0/1)");
-    pi.getFormu().getChamp("attestationobligatoire")?.setLibelle("Attestation obligatoire (0/1)");
     string operationSelectionnee = request.GetValueOrDefault("operation");
     if (modification && request.TryGetValue("id", out string idType))
     {

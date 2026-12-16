@@ -21,12 +21,14 @@ La spécification complète se trouve dans [`docs/projet.md`](docs/projet.md).
 - `src/Commune.War/` : application web Razor Pages (`Pages/`, `wwwroot/`).
 - `data/1-init.sql` : création de l'utilisateur Oracle et de ses droits.
 - `data/2-apj.sql` : schéma partagé du framework APJ.
-- `data/4-schema.sql` : schéma du projet (tables, vues, séquences, fonctions), dont `DASHBOARD_LIB`.
-- `data/5-seed.sql` : données de démonstration et menu dynamique APJ.
-- `data/6-migration-certification.sql` : migration à appliquer sur une base
-  existante pour retirer la limite de personnes des certifications et
-  légalisations.
+- `data/4-schema.sql` : schéma du projet (tables, vues, séquences, fonctions), dont
+  `TYPE_ACTE_CHAMP` et `DASHBOARD_LIB`.
+- `data/5-seed.sql` : données de démonstration (sans accents) et menu dynamique APJ.
 - `data/drop.sql` : suppression complète des objets du projet.
+
+Les scripts SQL sont la source de vérité : toute évolution de structure ou de
+données se fait directement dans `data/4-schema.sql` et `data/5-seed.sql`, sans
+script de migration séparé.
 
 ## Base de données
 

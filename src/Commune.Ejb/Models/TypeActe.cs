@@ -12,12 +12,8 @@ public sealed class TypeActe : ClassMAPTable
     public string operation { get; set; }
     public int personnesmin { get; set; }
     public int? personnesmax { get; set; }
-    public int lignesinitiales { get; set; }
     public int? ageminimum { get; set; }
-    public int dateevenementobligatoire { get; set; }
-    public int logementobligatoire { get; set; }
     public int ciblepossible { get; set; }
-    public int attestationobligatoire { get; set; }
 
     public TypeActe() { setNomTable("type_acte"); }
 
@@ -38,18 +34,12 @@ public sealed class TypeActe : ClassMAPTable
     public void setPersonnesmin(int value) => personnesmin = value;
     public int? getPersonnesmax() => personnesmax;
     public void setPersonnesmax(int? value) => personnesmax = value;
-    public int getLignesinitiales() => lignesinitiales;
-    public void setLignesinitiales(int value) => lignesinitiales = value;
     public int? getAgeminimum() => ageminimum;
     public void setAgeminimum(int? value) => ageminimum = value;
-    public int getDateevenementobligatoire() => dateevenementobligatoire;
-    public void setDateevenementobligatoire(int value) => dateevenementobligatoire = value;
-    public int getLogementobligatoire() => logementobligatoire;
-    public void setLogementobligatoire(int value) => logementobligatoire = value;
     public int getCiblepossible() => ciblepossible;
     public void setCiblepossible(int value) => ciblepossible = value;
-    public int getAttestationobligatoire() => attestationobligatoire;
-    public void setAttestationobligatoire(int value) => attestationobligatoire = value;
+
+    public List<TypeActeChamp> Champs(DbConnection connection) => TypeActeChamp.PourType(connection, id);
 
     public override void controler(DbConnection connection)
     {
@@ -75,6 +65,9 @@ public sealed class TypeActe : ClassMAPTable
         if (Convert.ToInt32(Data.Db.Scalar(connection, "SELECT COUNT(*) FROM acte WHERE idtypeacte = ?", id) ?? 0) > 0)
             throw new InvalidOperationException("Suppression impossible : des actes utilisent ce type.");
         if (Convert.ToInt32(Data.Db.Scalar(connection,
+            "SELECT COUNT(*) FROM type_acte_champ WHERE idtypeacte = ?", id) ?? 0) > 0)
+            throw new InvalidOperationException("Suppression impossible : des champs spécifiques sont configurés pour ce type.");
+        if (Convert.ToInt32(Data.Db.Scalar(connection,
             "SELECT COUNT(*) FROM type_acte_necessaire WHERE idtypemere = ? OR idtyperequis = ?", id, id) ?? 0) > 0)
             throw new InvalidOperationException("Suppression impossible : ce type est référencé par un document requis.");
     }
@@ -97,16 +90,13 @@ public sealed class TypeActe : ClassMAPTable
             throw new InvalidOperationException("Cette opération est déjà associée à un type d'acte.");
         if (personnesmin < 1 || (personnesmax.HasValue && personnesmax < personnesmin))
             throw new InvalidOperationException("Les bornes du nombre de personnes sont invalides.");
-        if (lignesinitiales < 1)
-            throw new InvalidOperationException("Le nombre de lignes initiales doit être positif.");
         if (ageminimum.HasValue && ageminimum <= 0)
             throw new InvalidOperationException("L'âge minimum doit être strictement positif.");
         if (prix < 0)
             throw new InvalidOperationException("Le prix ne peut pas être négatif.");
         if (dureevaliditemois.HasValue && dureevaliditemois <= 0)
             throw new InvalidOperationException("La durée de validité doit être strictement positive.");
-        if (new[] { dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire }
-            .Any(value => value is not (0 or 1)))
+        if (ciblepossible is not (0 or 1))
             throw new InvalidOperationException("Les indicateurs du type d'acte doivent valoir 0 ou 1.");
 
         string sql = "SELECT COUNT(*) FROM type_acte WHERE id = ?";
@@ -150,6 +140,6 @@ public sealed class TypeActe : ClassMAPTable
     }
 
     private const string SqlSelect =
-        "SELECT id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, lignesinitiales, ageminimum, " +
-        "dateevenementobligatoire, logementobligatoire, ciblepossible, attestationobligatoire FROM type_acte";
+        "SELECT id, nom, prix, dureevaliditemois, operation, personnesmin, personnesmax, ageminimum, ciblepossible " +
+        "FROM type_acte";
 }

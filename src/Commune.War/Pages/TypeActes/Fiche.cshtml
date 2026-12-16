@@ -1,6 +1,8 @@
 @page "/type-actes/fiche"
 @using commune
 @using ApjCore.Affichage
+@using ApjCore.Utilitaire
+@using System.Data.Common
 @{
     var request = Request.Query.ToDictionary(item => item.Key, item => item.Value.ToString(), StringComparer.OrdinalIgnoreCase);
     PageConsulte pc = new(new TypeActe(), request, null);
@@ -12,14 +14,36 @@
     pc.getChamp("dureevaliditemois")?.setLibelle("Durée de validité (mois)");
     pc.getChamp("personnesmin")?.setLibelle("Nombre minimum de personnes");
     pc.getChamp("personnesmax")?.setLibelle("Nombre maximum de personnes");
-    pc.getChamp("lignesinitiales")?.setLibelle("Lignes initiales");
     pc.getChamp("ageminimum")?.setLibelle("Âge minimum");
+    pc.getChamp("ciblepossible")?.setLibelle("Autorise une cible");
     string id = pc.getBase().getTuppleID();
+    List<TypeActeChamp> champs = new();
+    if (!string.IsNullOrWhiteSpace(id))
+    {
+        using DbConnection connection = new UtilDB().GetConn();
+        champs = TypeActeChamp.PourType(connection, id);
+    }
     ViewData["Title"] = pc.getTitre();
 }
 <section class="page-heading"><div><p class="eyebrow">Références</p><h1>@pc.getTitre()</h1></div></section>
 <article class="carte">
     @Html.Raw(pc.getHtml())
+    <section class="section-detail">
+        <h2>Champs spécifiques configurés</h2>
+        @if (champs.Count == 0)
+        {
+            <p class="aide">Aucun champ spécifique n'est configuré pour ce type.</p>
+        }
+        else
+        {
+            <ul class="liste-simple">
+                @foreach (TypeActeChamp champ in champs)
+                {
+                    <li><code>@champ.nomchamp</code> — @TypeActeChamp.Libelle(champ.nomchamp) (@(champ.EstObligatoire ? "obligatoire" : "facultatif"))</li>
+                }
+            </ul>
+        }
+    </section>
     <div class="box-footer">
         <a class="btn btn-secondary" href="/type-actes">Retour</a>
         <a class="btn btn-secondary" href="/type-actes/saisie?id=@id&acte=update">Modifier</a>

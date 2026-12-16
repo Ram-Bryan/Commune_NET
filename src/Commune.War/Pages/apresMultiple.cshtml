@@ -2,6 +2,7 @@
 @using Microsoft.AspNetCore.Http
 @using ApjCore.Bean
 @using System.Data.Common
+@using System.Globalization
 @using System.Reflection
 @using ApjCore.Affichage
 @using ApjCore.Utilitaire
@@ -53,6 +54,8 @@
 
             if (string.IsNullOrWhiteSpace(classe)) throw new InvalidOperationException("Classe requise.");
             ClassMAPTable mere = (ClassMAPTable)Activator.CreateInstance(ResolveType(classe));
+            if (mere is IRequestModelCreator)
+                tId = DeriveIndicesFromPersonnes(request);
 
             // Comme dans apresMultiple.jsp : un insert portant déjà un id devient un updateInsert.
             if (string.Equals(acte, "insert", StringComparison.OrdinalIgnoreCase)
@@ -92,6 +95,7 @@
                     if (mereValue is IRequestModelCreator)
                         mereValue.setValChamp("idtypeacte", Get("idtypeacte"));
                     ClassMAPTable[] filles = string.Equals(acte, "insertsanscontrole", StringComparison.OrdinalIgnoreCase)
+                        || (mereValue is IRequestModelCreator && tId.Length == 0)
                         ? page.getObjectFilleAvecValeurSansControle()
                         : page.getObjectFilleAvecValeur();
                     if (string.IsNullOrWhiteSpace(mereValue.getLiaisonFille()))
@@ -106,8 +110,6 @@
                         mereValue.setValChamp("iduser", "0");
                     }
 
-                    if (mereValue is IRequestModelValidator requestValidator)
-                        requestValidator.ValidateRequest(request, connection);
                     ClassMAPTable created;
                     if (mereValue is IRequestModelCreator requestCreator)
                         created = requestCreator.CreateFromRequest(userEJB.getUser().getTuppleID(), connection, request, filles);
@@ -148,6 +150,7 @@
                     if (mereValue is IRequestModelCreator)
                         mereValue.setValChamp("idtypeacte", Get("idtypeacte"));
                     ClassMAPTable[] filles = string.Equals(acte, "updatesanscontrole", StringComparison.OrdinalIgnoreCase)
+                        || (mereValue is IRequestModelCreator && tId.Length == 0)
                         ? page.getObjectFilleAvecValeurSansControle()
                         : page.getObjectFilleAvecValeur();
 
@@ -159,10 +162,10 @@
                         foreach (ClassMAPTable child in filles)
                             if (!string.IsNullOrWhiteSpace(nomtable)) child.setNomTable(nomtable);
                     }
-                    if (mereValue is IRequestModelValidator requestValidator)
-                        requestValidator.ValidateRequest(request, connection);
                     if (!string.IsNullOrWhiteSpace(mereValue.getLiaisonFille()))
                     {
+                        if (mereValue is Acte acteAMettreAJour)
+                            acteAMettreAJour.RemplacerPersonnes = true;
                         mereValue.setFille(filles.Cast<ClassFille>().ToArray());
                         userEJB.updateObject(mereValue, connection);
                     }
@@ -375,6 +378,24 @@
             foreach (string value in request.Form[name]) values.Add(value);
         }
         return values.ToArray();
+    }
+
+    private static string[] DeriveIndicesFromPersonnes(IReadOnlyDictionary<string, string> request)
+    {
+        List<int> indices = new List<int>();
+        foreach (KeyValuePair<string, string> pair in request)
+        {
+            if (string.IsNullOrWhiteSpace(pair.Value)) continue;
+            if (!pair.Key.StartsWith("idpersonne_", StringComparison.OrdinalIgnoreCase)) continue;
+            string suffix = pair.Key.Substring("idpersonne_".Length);
+            if (int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
+                && index >= 0 && !indices.Contains(index))
+            {
+                indices.Add(index);
+            }
+        }
+        indices.Sort();
+        return indices.Select(index => index.ToString(CultureInfo.InvariantCulture)).ToArray();
     }
 
     private static Type ResolveType(string classe)
