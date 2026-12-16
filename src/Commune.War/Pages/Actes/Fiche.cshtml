@@ -14,6 +14,16 @@
     fiche.getChamp("idcommune")?.setVisible(false);
     fiche.getChamp("iddemandeur")?.setVisible(false);
     fiche.getChamp("etat")?.setVisible(false);
+    // Champs techniques : libellé lisible lorsqu'ils portent une valeur, ligne
+    // supprimée lorsqu'ils sont vides pour ne pas encombrer la fiche.
+    fiche.getChamp("idlogement")?.setLibelle("Logement");
+    fiche.getChamp("idacteprecedent")?.setLibelle("Acte précédent");
+    // L'utilisateur qui a saisi l'acte n'est jamais utile sur la fiche.
+    fiche.getChamp("iduser")?.setVisible(false);
+    var champLogement = fiche.getChamp("idlogement");
+    if (champLogement != null && string.IsNullOrWhiteSpace(champLogement.getValeur())) champLogement.setVisible(false);
+    var champPrecedent = fiche.getChamp("idacteprecedent");
+    if (champPrecedent != null && string.IsNullOrWhiteSpace(champPrecedent.getValeur())) champPrecedent.setVisible(false);
     fiche.getChamp("typeactelib")?.setLibelle("Type d'acte");
     fiche.getChamp("communelib")?.setLibelle("Commune de délivrance");
     fiche.getChamp("demandeurlib")?.setLibelle("Demandé par");
