@@ -43,10 +43,15 @@ public sealed class Dashboard : ClassMAPTable
     public int getNb() => nb;                        public void setNb(int v) => nb = v;
     public decimal getMontant() => montant;          public void setMontant(decimal v) => montant = v;
 
-    public Dashboard Charger(DbConnection connection, DateTime du, DateTime au)
+    public Dashboard Charger(DbConnection connection, DateTime du, DateTime au, string ordre = "DESC")
     {
         if (au < du)
             throw new InvalidOperationException("La date de fin doit être postérieure ou égale à la date de début.");
+
+        bool montantCroissant = string.Equals(ordre, "ASC", StringComparison.OrdinalIgnoreCase);
+        bool montantDecroissant = string.Equals(ordre, "DESC", StringComparison.OrdinalIgnoreCase);
+        if (!montantCroissant && !montantDecroissant)
+            ordre = "DESC";
 
         DateTime debut = du.Date;
         DateTime fin = au.Date.AddDays(1);
@@ -98,9 +103,9 @@ public sealed class Dashboard : ClassMAPTable
         //     .OrderByDescending(x => x.montant).ToList();
 
         // Nouvelle version : inclut toutes les communes, avec 0 lorsqu'elles
-        // n'ont aucune recette sur la période.
-        ParCommune = ChargerClassementToutesCommunes(connection, debut, fin);
-    
+        // n'ont aucune recette sur la période. DESC est le tri par défaut.
+        ParCommune = ChargerClassementToutesCommunes(connection, debut, fin, ordre);
+
         Du = debut;
         Au = au.Date;
         TotalMontant = lignes.Sum(x => x.montant);
@@ -116,16 +121,20 @@ public sealed class Dashboard : ClassMAPTable
     }
 
     private static List<Dashboard> ChargerClassementToutesCommunes(
-        DbConnection connection, DateTime debut, DateTime fin)
+        DbConnection connection, DateTime debut, DateTime fin, string ordre)
     {
+        bool montantCroissant = string.Equals(ordre, "ASC", StringComparison.OrdinalIgnoreCase);
+        string clauseTri = montantCroissant
+            ? "ORDER BY montant ASC, c.nom, c.id"
+            : "ORDER BY montant DESC, c.nom, c.id";
+
         return Data.Db.Query<Dashboard>(connection,
             "SELECT c.id AS idcommune, c.nom AS communelib, " +
             "       NVL(SUM(d.nb), 0) AS nb, NVL(SUM(d.montant), 0) AS montant " +
             "FROM commune c " +
             "LEFT JOIN dashboard_lib d ON d.idcommune = c.id " +
             "    AND d.jour >= ? AND d.jour < ? " +
-            "GROUP BY c.id, c.nom " +
-            "ORDER BY montant DESC, c.nom, c.id", debut, fin)
+            "GROUP BY c.id, c.nom " + clauseTri, debut, fin)
             .Select(x =>
             {
                 x.libelle = x.communelib;

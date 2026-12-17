@@ -13,6 +13,11 @@
     if (DateTime.TryParseExact(Request.Query["au"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime finRequete))
         dateFin = finRequete.Date;
 
+    string ordre = Request.Query["ordre"].ToString();
+    if (!string.Equals(ordre, "ASC", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(ordre, "DESC", StringComparison.OrdinalIgnoreCase))
+        ordre = "DESC";
+
     Dashboard donnees = null;
     string erreur = null;
     if (dateFin < dateDebut)
@@ -24,7 +29,7 @@
         try
         {
             using var connexion = new UtilDB().GetConn();
-            donnees = new Dashboard().Charger(connexion, dateDebut, dateFin);
+            donnees = new Dashboard().Charger(connexion, dateDebut, dateFin, ordre);
         }
         catch (Exception exception)
         {
@@ -36,6 +41,7 @@
     <div><p class="eyebrow">Pilotage communal</p><h1>Tableau de bord</h1><p class="muted">Recettes des actes visés sur la période sélectionnée</p></div>
 </section>
 <form class="filtres filtres--ligne" method="get" action="/">
+    <input type="hidden" name="ordre" value="@ordre" />
     <label class="champ">Du <input type="date" name="du" value="@dateDebut.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" /></label>
     <label class="champ">Au <input type="date" name="au" value="@dateFin.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" /></label>
     <button class="bouton bouton--principal" type="submit">Afficher</button>
@@ -90,7 +96,20 @@ else if (donnees != null)
     </section>
 
     <article class="carte">
-        <header class="carte__entete"><h2>Classement des communes</h2><span class="carte__sous-titre">Trié par recettes décroissantes</span></header>
+        <header class="carte__entete">
+            <div>
+                <h2>Classement des communes</h2>
+                <span class="carte__sous-titre">
+                    Trié par recettes @(string.Equals(ordre, "ASC", StringComparison.OrdinalIgnoreCase) ? "croissantes" : "décroissantes")
+                </span>
+            </div>
+            <div class="filtres filtres--ligne">
+                <a class="bouton @(string.Equals(ordre, "ASC", StringComparison.OrdinalIgnoreCase) ? "bouton--principal" : "")"
+                   href="/?du=@dateDebut.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)&au=@dateFin.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)&ordre=ASC">ASC</a>
+                <a class="bouton @(string.Equals(ordre, "DESC", StringComparison.OrdinalIgnoreCase) ? "bouton--principal" : "")"
+                   href="/?du=@dateDebut.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)&au=@dateFin.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)&ordre=DESC">DESC</a>
+            </div>
+        </header>
         @if (donnees.ParCommune.Count == 0)
         {
             <p class="vide">Aucune commune avec recette sur cette période.</p>
