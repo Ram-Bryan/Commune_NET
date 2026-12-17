@@ -30,6 +30,7 @@
     OperationActe? operationActe = null;
     int ageMinimumMariage = ConstanteCommune.AgeMinimumMariage;
     List<PersonneLib> personnesNaissance = new();
+    List<LogementLib> logementsMariage = new();
     string idPereSelectionne = null;
     string idMereSelectionne = null;
 
@@ -210,7 +211,11 @@
                 champDemandeur?.setObligatoire(true);
 
                 var champCommune = pi.getFormu().getChamp("idcommune");
-                champCommune?.setLibelle("Commune de délivrance (déduite si vide)");
+                champCommune?.setLibelle(operationActe == OperationActe.MARIAGE
+                    ? "Commune du mariage *"
+                    : "Commune de délivrance (déduite si vide)");
+                if (operationActe == OperationActe.MARIAGE)
+                    champCommune?.setObligatoire(true);
 
                 var champDateActe = pi.getFormu().getChamp("dateacte");
                 champDateActe?.setLibelle("Date de l'acte");
@@ -302,6 +307,9 @@
                     if (string.IsNullOrWhiteSpace(idMereSelectionne))
                         idMereSelectionne = bebe?.idmere;
                 }
+
+                if (operationActe == OperationActe.MARIAGE && !modification)
+                    logementsMariage = Logement.Liste(connection);
 
                 pi.preparerDataFormu();
             }
@@ -418,6 +426,27 @@ else
             <div class="notice notice-error saisie-alertes" id="alertes-acte" role="alert" hidden></div>
         </section>
 
+        @if (operationActe == OperationActe.MARIAGE && !modification)
+        {
+            <section class="saisie-section" id="section-demenagement-mariage" hidden>
+                <div class="saisie-section__entete">
+                    <span class="personne-numero">3</span>
+                    <h2>Arrivée du conjoint dans la commune</h2>
+                </div>
+                <p class="aide">Si un seul conjoint réside dans la commune choisie, un acte de déménagement brouillon sera créé pour l'autre conjoint. Son visa restera indépendant du visa du mariage.</p>
+                <div class="mb-3">
+                    <label class="form-label" for="logementdestinationmariage">Logement de destination *</label>
+                    <select class="form-control" id="logementdestinationmariage" name="logementdestinationmariage">
+                        <option value="">Choisir un logement de la commune</option>
+                        @foreach (LogementLib logement in logementsMariage)
+                        {
+                            <option value="@logement.id" data-id-commune="@logement.idcommune">@logement.nom — @logement.fokontanylib, @logement.communelib</option>
+                        }
+                    </select>
+                </div>
+            </section>
+        }
+
         <section class="saisie-section">
             <div class="saisie-section__entete">
                 <span class="personne-numero">3</span>
@@ -508,6 +537,10 @@ else
             var nombreLigne = document.getElementById('nombreLigne');
             var formulaire = document.getElementById('formulaire-acte');
             var alertes = document.getElementById('alertes-acte');
+            var communeInvalide = false;
+            var selectCommune = document.getElementById('idcommune');
+            var sectionDemenagementMariage = document.getElementById('section-demenagement-mariage');
+            var logementDestinationMariage = document.getElementById('logementdestinationmariage');
             if (!conteneur || !addButton || !formulaire) return;
 
             var operation = formulaire.dataset.operation || '';
@@ -723,10 +756,34 @@ else
                         if (relation.parentEnfant)
                             rows.forEach(function (row) { ajouterMessage(row, "Un parent et son enfant ne peuvent pas se marier."); });
                     }
-                    var champCommune = document.getElementById('idcommune');
-                    var commune = champCommune ? champCommune.value : '';
-                    if (commune && !residences.some(function (residence) { return residence.idcommune === commune; }))
-                        rows.forEach(function (row) { ajouterMessage(row, "Au moins un des époux doit résider dans la commune de l'acte."); });
+                }
+
+                var commune = selectCommune ? selectCommune.value : '';
+                var residencesDansCommune = residences.map(function (residence, index) {
+                    return commune && residence.idcommune === commune ? index : -1;
+                }).filter(function (index) { return index >= 0; });
+                communeInvalide = rows.length === 2
+                    && (!commune || residencesDansCommune.length === 0);
+                if (rows.length === 2 && communeInvalide) {
+                    rows.forEach(function (row) { ajouterMessage(row, commune
+                        ? "Au moins un des époux doit résider dans la commune de l'acte."
+                        : "Choisissez la commune où le mariage sera célébré."); });
+                }
+
+                var conjointExterieur = rows.length === 2 && residencesDansCommune.length === 1
+                    ? 1 - residencesDansCommune[0]
+                    : -1;
+                if (sectionDemenagementMariage) {
+                    sectionDemenagementMariage.hidden = conjointExterieur < 0 || !commune || communeInvalide;
+                    if (logementDestinationMariage) {
+                        logementDestinationMariage.required = !sectionDemenagementMariage.hidden;
+                        Array.from(logementDestinationMariage.options).forEach(function (option, index) {
+                            if (index === 0) return;
+                            option.hidden = option.dataset.idCommune !== commune;
+                            option.disabled = option.hidden;
+                        });
+                        if (conjointExterieur < 0 || communeInvalide) logementDestinationMariage.value = '';
+                    }
                 }
             }
 
@@ -759,12 +816,21 @@ else
 
             async function validerOperation() {
                 reinitialiserMessages();
+                communeInvalide = false;
+                if (selectCommune) {
+                    selectCommune.classList.remove('est-invalide');
+                    selectCommune.removeAttribute('aria-invalid');
+                }
                 var rows = lignes().filter(function (row) { return valeur(row); });
                 if (operation === 'DIVORCE') await validerDivorce(rows);
                 else if (operation === 'MARIAGE') await validerMariage(rows);
                 else if (operation === 'DEMENAGEMENT') await validerDemenagement(rows);
                 else if (operation === 'NAISSANCE') await validerNaissance(rows);
                 else await validerPersonnesGeneriques(rows);
+                if (selectCommune && communeInvalide) {
+                    selectCommune.classList.add('est-invalide');
+                    selectCommune.setAttribute('aria-invalid', 'true');
+                }
                 afficherAlertes();
             }
 
@@ -866,6 +932,10 @@ else
 
             var champCommune = document.getElementById('idcommune');
             if (champCommune) champCommune.addEventListener('change', validerOperation);
+            if (logementDestinationMariage) logementDestinationMariage.addEventListener('change', function () {
+                logementDestinationMariage.classList.remove('est-invalide');
+                logementDestinationMariage.removeAttribute('aria-invalid');
+            });
             ['dateacte', 'dateevenement'].forEach(function (idChamp) {
                 var champ = document.getElementById(idChamp);
                 if (champ) champ.addEventListener('change', validerOperation);

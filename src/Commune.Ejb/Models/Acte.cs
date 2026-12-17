@@ -140,7 +140,54 @@ public sealed class Acte : ClassMere, IRequestModelCreator
             return CreerCertificationOuLegalisation(connection, user, idtypeacte, idactecible, designation);
 
         setFille(children.Cast<ClassFille>().ToArray());
-        return createObject(user, connection);
+        Acte acteCree = (Acte)createObject(user, connection);
+        if (ConstanteCommune.ParseOperation(typeActe.operation) == OperationActe.MARIAGE)
+            CreerDemenagementConjointExterieur(connection, user, request, acteCree, FilleIds());
+        return acteCree;
+    }
+
+    private static void CreerDemenagementConjointExterieur(DbConnection connection, string user,
+        IReadOnlyDictionary<string, string> request, Acte acteMariage, List<string> idsConjoints)
+    {
+        if (idsConjoints.Count != 2)
+            throw new InvalidOperationException("Un acte de mariage concerne exactement deux époux.");
+
+        bool premierDansCommune = ResideDansCommune(connection, idsConjoints[0], acteMariage.idcommune);
+        bool secondDansCommune = ResideDansCommune(connection, idsConjoints[1], acteMariage.idcommune);
+        if (premierDansCommune && secondDansCommune) return;
+        if (!premierDansCommune && !secondDansCommune)
+            throw new InvalidOperationException("Au moins un des époux doit résider dans la commune du mariage.");
+
+        string idLogement = request != null && request.TryGetValue("logementdestinationmariage", out string destination)
+            ? destination?.Trim()
+            : null;
+        if (string.IsNullOrWhiteSpace(idLogement))
+            throw new InvalidOperationException("Choisissez le logement de destination du conjoint qui rejoint la commune.");
+
+        int logementDansCommune = Convert.ToInt32(Data.Db.Scalar(connection,
+            "SELECT COUNT(*) FROM logement l JOIN fokontany f ON f.id = l.idfokontany " +
+            "WHERE l.id = ? AND f.idcommune = ?", idLogement, acteMariage.idcommune) ?? 0);
+        if (logementDansCommune == 0)
+            throw new InvalidOperationException("Le logement de destination doit appartenir à la commune choisie pour le mariage.");
+
+        string idConjointExterieur = premierDansCommune ? idsConjoints[1] : idsConjoints[0];
+        TypeActe typeDemenagement = TypeActe.GetOperation(connection, ConstanteCommune.TypeDemenagement)
+            ?? throw new InvalidOperationException("Aucun type d'acte de déménagement n'est configuré.");
+        Acte acteDemenagement = new()
+        {
+            idtypeacte = typeDemenagement.id,
+            idcommune = acteMariage.idcommune,
+            iddemandeur = acteMariage.iddemandeur,
+            dateacte = acteMariage.dateacte,
+            dateevenement = acteMariage.dateevenement ?? acteMariage.dateacte,
+            idlogement = idLogement,
+            montant = typeDemenagement.prix
+        };
+        acteDemenagement.setFille(new ClassFille[]
+        {
+            new ActePersonne { idpersonne = idConjointExterieur }
+        });
+        acteDemenagement.createObject(user, connection);
     }
 
     /// <summary>Un acte visé est définitif : l'annulation du visa est interdite (§4).</summary>
@@ -675,6 +722,8 @@ public sealed class Acte : ClassMere, IRequestModelCreator
         // La commune de délivrance peut être choisie. À défaut, elle se déduit
         // des personnes concernées, du demandeur ou du logement de destination.
         bool communeDeCible = type.ciblepossible == 1 && !string.IsNullOrWhiteSpace(idactecible);
+        if (operation == OperationActe.MARIAGE && string.IsNullOrWhiteSpace(idcommune))
+            throw new InvalidOperationException("Choisissez la commune où le mariage sera célébré.");
         if (!communeDeCible && string.IsNullOrWhiteSpace(idcommune))
         {
             idcommune = CommuneDeReference(connection, ids)

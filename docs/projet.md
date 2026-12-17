@@ -224,7 +224,7 @@ convention des autres vues `_LIB` du framework. Pour un défunt, `PERSONNE_LIB` 
   exclut les décédés).
 
 ### 5.4 Mariage
-- **Saisie** : `ACTE_PERSONNE` = exactement 2 personnes.
+- **Saisie** : `ACTE_PERSONNE` = exactement 2 personnes ; la commune du mariage doit être choisie explicitement.
 - **Préconditions** : les deux sont vivantes et distinctes ; aucune n'a de mariage ouvert (vérifier les **deux**
   colonnes `ID_CONJOINT1` et `ID_CONJOINT2`) ; âge ≥ `AGE_MINIMUM_MARIAGE` ; ni parent ni enfant l'une de l'autre ;
   **au moins une** des deux a une résidence actuelle dans la commune de l'acte
@@ -232,9 +232,11 @@ convention des autres vues `_LIB` du framework. Pour un défunt, `PERSONNE_LIB` 
 - **Effets** : INSERT `MARIAGE` (conjoint 1, conjoint 2, `DATE_DEBUT` = date de l'événement, `ID_ACTE_DEBUT` = l'acte,
   `ID_ACTE_FIN` vide). Le mariage ne modifie aucune résidence.
 - **Époux venu de l'extérieur** : créer d'abord la personne avec le CRUD Personne, puis la sélectionner comme
-  deuxième ligne `ACTE_PERSONNE`. La saisie d'acte ne crée pas de personne. Si elle doit rejoindre un logement,
-  enregistrer séparément un acte de déménagement vers ce logement. Chaque création et chaque visa restent
-  transactionnels ; les effets métier ne sont appliqués qu'au visa.
+  deuxième ligne `ACTE_PERSONNE`. La saisie d'acte ne crée pas de personne. Si un seul époux réside dans la commune
+  choisie, sélectionner le logement de destination de l'époux extérieur : la création du brouillon de mariage crée
+  aussi, dans la même transaction, un brouillon d'acte `DEMENAGEMENT` pour cet époux. Les deux actes sont visés
+  séparément ; la résidence ne change qu'au visa du déménagement. Le logement choisi doit appartenir à la commune
+  du mariage. Si les deux époux y résident déjà, aucun acte de déménagement supplémentaire n'est créé.
 
 ### 5.5 Divorce
 - **Saisie** : `ACTE_PERSONNE` = les deux époux.
@@ -343,7 +345,8 @@ une personne seule, une personne qui viendra de l'extérieur).
 **Scénarios à faire passer** (chacun doit réussir ou être refusé comme indiqué) :
 1. Naissance d'un enfant → résidence ouverte au logement du père (à défaut de la mère, sinon du logement actuel du nouveau-né).
 2. Décès d'un époux → personne marquée décédée, mariage terminé, absence de la vue de résidence actuelle.
-3. Mariage avec un époux extérieur → 1 personne, 2 actes, 1 mariage et 1 résidence après visa.
+3. Mariage avec un époux extérieur → création transactionnelle de l'acte de mariage et de l'acte de déménagement ;
+  le visa du mariage crée le mariage, et le visa du déménagement ouvre la résidence au logement choisi.
 4. Déménagement de toute une famille, puis d'un seul enfant → l'historique des logements s'enrichit.
 5. Déménagement d'une personne étrangère à la famille du groupe → **refusé**.
 6. CIN, puis renouvellement → chaîne par `ID_ACTE_PRECEDENT`.

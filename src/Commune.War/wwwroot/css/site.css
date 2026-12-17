@@ -990,6 +990,11 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--vert); }
     letter-spacing: .01em;
 }
 .form-control { width: 100%; }
+.form-control.est-invalide {
+    border-color: #b94a48;
+    background-color: var(--rouge-clair);
+    box-shadow: 0 0 0 1px rgba(125, 34, 34, .18);
+}
 .saisie-acte { display: flex; flex-direction: column; gap: .9rem; }
 .saisie-acte > * + * { margin-top: 0; }
 .saisie-section {
