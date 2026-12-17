@@ -89,13 +89,18 @@ public sealed class Dashboard : ClassMAPTable
                 montant = (decimal)SommeApj(g, nameof(montant)) })
             .OrderByDescending(x => x.montant).ToList();
 
-        ParCommune = lignes.GroupBy(x => x.idcommune)
-            .Select(g => new Dashboard {
-                idcommune = g.Key, libelle = g.First().communelib,
-                nb = (int)SommeApj(g, nameof(nb)),
-                montant = (decimal)SommeApj(g, nameof(montant)) })
-            .OrderByDescending(x => x.montant).ToList();
+        // Ancienne version : n'affiche que les communes avec au moins une recette.
+        // ParCommune = lignes.GroupBy(x => x.idcommune)
+        //     .Select(g => new Dashboard {
+        //         idcommune = g.Key, libelle = g.First().communelib,
+        //         nb = (int)SommeApj(g, nameof(nb)),
+        //         montant = (decimal)SommeApj(g, nameof(montant)) })
+        //     .OrderByDescending(x => x.montant).ToList();
 
+        // Nouvelle version : inclut toutes les communes, avec 0 lorsqu'elles
+        // n'ont aucune recette sur la période.
+        ParCommune = ChargerClassementToutesCommunes(connection, debut, fin);
+    
         Du = debut;
         Au = au.Date;
         TotalMontant = lignes.Sum(x => x.montant);
@@ -108,5 +113,24 @@ public sealed class Dashboard : ClassMAPTable
     {
         ClassMAPTable[] elements = lignes.Cast<ClassMAPTable>().ToArray();
         return AdminGen.calculSommeDouble(elements, nomColonne);
+    }
+
+    private static List<Dashboard> ChargerClassementToutesCommunes(
+        DbConnection connection, DateTime debut, DateTime fin)
+    {
+        return Data.Db.Query<Dashboard>(connection,
+            "SELECT c.id AS idcommune, c.nom AS communelib, " +
+            "       NVL(SUM(d.nb), 0) AS nb, NVL(SUM(d.montant), 0) AS montant " +
+            "FROM commune c " +
+            "LEFT JOIN dashboard_lib d ON d.idcommune = c.id " +
+            "    AND d.jour >= ? AND d.jour < ? " +
+            "GROUP BY c.id, c.nom " +
+            "ORDER BY montant DESC, c.nom, c.id", debut, fin)
+            .Select(x =>
+            {
+                x.libelle = x.communelib;
+                return x;
+            })
+            .ToList();
     }
 }
