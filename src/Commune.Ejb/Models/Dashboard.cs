@@ -56,21 +56,44 @@ public sealed class Dashboard : ClassMAPTable
             "SELECT id, idcommune, communelib, idtypeacte, typelib, jour, nb, montant " +
             "FROM dashboard_lib WHERE jour >= ? AND jour < ?", debut, fin);
 
+        // Ancienne version LINQ conservée pour pouvoir la réactiver facilement.
+        // ParJour = lignes.GroupBy(x => x.jour).OrderBy(g => g.Key)
+        //     .Select(g => new Dashboard {
+        //         jour = g.Key, libelle = g.Key?.ToString("dd/MM/yyyy"),
+        //         nb = g.Sum(x => x.nb), montant = g.Sum(x => x.montant) }).ToList();
+        //
+        // ParType = lignes.GroupBy(x => x.idtypeacte)
+        //     .Select(g => new Dashboard {
+        //         idtypeacte = g.Key, libelle = g.First().typelib,
+        //         nb = g.Sum(x => x.nb), montant = g.Sum(x => x.montant) })
+        //     .OrderByDescending(x => x.montant).ToList();
+        //
+        // ParCommune = lignes.GroupBy(x => x.idcommune)
+        //     .Select(g => new Dashboard {
+        //         idcommune = g.Key, libelle = g.First().communelib,
+        //         nb = g.Sum(x => x.nb), montant = g.Sum(x => x.montant) })
+        //     .OrderByDescending(x => x.montant).ToList();
+
+        // Les sommes passent par l'utilitaire APJ. La requête source reste paramétrée
+        // (contrairement à rechercherGroupe, qui construit le filtre en SQL texte).
         ParJour = lignes.GroupBy(x => x.jour).OrderBy(g => g.Key)
             .Select(g => new Dashboard {
                 jour = g.Key, libelle = g.Key?.ToString("dd/MM/yyyy"),
-                nb = g.Sum(x => x.nb), montant = g.Sum(x => x.montant) }).ToList();
+                nb = (int)SommeApj(g, nameof(nb)),
+                montant = (decimal)SommeApj(g, nameof(montant)) }).ToList();
 
         ParType = lignes.GroupBy(x => x.idtypeacte)
             .Select(g => new Dashboard {
                 idtypeacte = g.Key, libelle = g.First().typelib,
-                nb = g.Sum(x => x.nb), montant = g.Sum(x => x.montant) })
+                nb = (int)SommeApj(g, nameof(nb)),
+                montant = (decimal)SommeApj(g, nameof(montant)) })
             .OrderByDescending(x => x.montant).ToList();
 
         ParCommune = lignes.GroupBy(x => x.idcommune)
             .Select(g => new Dashboard {
                 idcommune = g.Key, libelle = g.First().communelib,
-                nb = g.Sum(x => x.nb), montant = g.Sum(x => x.montant) })
+                nb = (int)SommeApj(g, nameof(nb)),
+                montant = (decimal)SommeApj(g, nameof(montant)) })
             .OrderByDescending(x => x.montant).ToList();
 
         Du = debut;
@@ -79,5 +102,11 @@ public sealed class Dashboard : ClassMAPTable
         TotalActes = lignes.Sum(x => x.nb);
         MontantMoyen = TotalActes == 0 ? 0 : TotalMontant / TotalActes;
         return this;
+    }
+
+    private static double SommeApj(IEnumerable<Dashboard> lignes, string nomColonne)
+    {
+        ClassMAPTable[] elements = lignes.Cast<ClassMAPTable>().ToArray();
+        return AdminGen.calculSommeDouble(elements, nomColonne);
     }
 }

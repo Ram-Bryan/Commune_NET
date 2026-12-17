@@ -5,6 +5,7 @@ fokontany → logement → personne), construit avec le framework APJ porté en 
 ASP.NET Core Razor Pages et Oracle.
 
 La spécification complète se trouve dans [`docs/projet.md`](docs/projet.md).
+Le guide pour ajouter un type d'acte et son métier se trouve dans [`docs/typeacte.md`](docs/typeacte.md).
 
 ## Prérequis
 
